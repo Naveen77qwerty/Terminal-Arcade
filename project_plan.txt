@@ -1,0 +1,27 @@
+Project: Terminal-Based-games-
+
+Basic Details: 
+A collection of simple, interactive, and entertaining games played entirely within the command-line interface.
+
+Tech Stack: 
+C, C++, Rust, or Python. Terminal control libraries (like ncurses for C/C++, crossterm for Rust, or curses/keyboard for Python).
+
+Phases:
+1. Turn-based logic: Build a static, turn-based game like Tic-Tac-Toe to understand grids and basic I/O.
+2. The Game Loop: Set up a continuous execution loop (input, update, render, sleep) required for active games.
+3. Real-time games: Implement a dynamic game like Snake, managing real-time keyboard inputs without blocking the loop.
+4. Polish: Add terminal colors, score tracking, borders, and main menus.
+
+AI Engine: 
+Not needed (Though a simple Minimax algorithm could be added for a Tic-Tac-Toe bot).
+
+Backend: 
+Local execution logic.
+
+Frontend: 
+Terminal Interface rendering ASCII/ANSI characters.
+
+Future Improvements:
+- Add more games (Tetris, Space Invaders, Pong).
+- Implement local high-score saving via flat files.
+- Terminal-based multiplayer over local network (Sockets/TCP).

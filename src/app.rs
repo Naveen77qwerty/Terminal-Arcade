@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::games::{tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{game_2048::Game2048, minesweeper::Minesweeper, pong::Pong, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -8,6 +8,10 @@ pub enum Screen {
     Library,
     TicTacToe,
     Tetris,
+    Pong,
+    Snake,
+    Game2048,
+    Minesweeper,
 }
 
 pub struct App {
@@ -17,6 +21,10 @@ pub struct App {
     pub running: bool,
     pub tic_tac_toe: TicTacToe,
     pub tetris: Tetris,
+    pub pong: Pong,
+    pub snake: Snake,
+    pub game_2048: Game2048,
+    pub minesweeper: Minesweeper,
     pub last_drop: Instant,
 }
 
@@ -39,6 +47,10 @@ impl Default for App {
             running: true,
             tic_tac_toe: TicTacToe::default(),
             tetris: Tetris::default(),
+            pong: Pong::default(),
+            snake: Snake::default(),
+            game_2048: Game2048::default(),
+            minesweeper: Minesweeper::default(),
             last_drop: Instant::now(),
         }
     }
@@ -50,5 +62,11 @@ impl App {
             self.tetris.step();
             self.last_drop = Instant::now();
         }
+        if self.screen == Screen::Pong {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.05);
+            self.pong.update(dt);
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::Snake && self.last_drop.elapsed() >= Duration::from_millis(150) { self.snake.step(); self.last_drop = Instant::now(); }
     }
 }

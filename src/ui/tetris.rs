@@ -48,6 +48,7 @@ pub fn render(frame: &mut Frame, area: Rect, game: &Tetris) {
             Block::default()
                 .title(format!(" Board • Score: {} ", game.score))
                 .borders(Borders::ALL)
+                    .border_type(ratatui::widgets::BorderType::Rounded)
                 .border_style(Style::default().fg(ACCENT)),
         ),
         panels[0],
@@ -59,7 +60,7 @@ pub fn render(frame: &mut Frame, area: Rect, game: &Tetris) {
     };
     frame.render_widget(
         Paragraph::new(controls)
-            .block(Block::default().title(" Controls ").borders(Borders::ALL))
+            .block(Block::default().title(" Controls ").borders(Borders::ALL).border_type(ratatui::widgets::BorderType::Rounded))
             .style(Style::default().fg(Color::Gray)),
         panels[1],
     );

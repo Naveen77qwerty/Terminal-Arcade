@@ -33,8 +33,9 @@ pub fn render(frame: &mut Frame, area: Rect, selected: usize) {
             let i = row * 3 + col;
             let active = i == selected;
             let block = Block::default()
-                .title(if active { " ▶ SELECTED " } else { " GAME " })
+                .title(if active { " ▶ SELECTED " } else { "" })
                 .borders(Borders::ALL)
+                    .border_type(ratatui::widgets::BorderType::Rounded)
                 .border_style(Style::default().fg(if active { ACCENT } else { Color::DarkGray }));
             frame.render_widget(
                 Paragraph::new(format!("{}\n\nReady to play", GAMES[i]))

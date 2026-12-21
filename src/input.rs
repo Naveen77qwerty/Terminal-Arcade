@@ -30,6 +30,11 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
                 app.tetris.reset();
                 app.screen = Screen::Tetris
             }
+            KeyCode::Enter if app.selected == 2 => {
+                app.pong.reset();
+                app.last_drop = std::time::Instant::now();
+                app.screen = Screen::Pong;
+            }
             KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
             _ => {}
         },
@@ -42,6 +47,11 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Esc => app.screen = Screen::Library,
             KeyCode::Char('q') => app.running = false,
             other => app.tetris.handle_key(other),
+        },
+        Screen::Pong => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q') => app.running = false,
+            other => app.pong.handle_key(other),
         },
     }
 }

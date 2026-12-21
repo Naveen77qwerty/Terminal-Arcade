@@ -35,6 +35,14 @@ cargo run
 - `Esc` or `Backspace`: return to the welcome screen
 - `Q`: quit
 
+### Pong
+
+- `W` / `S`: move the left paddle
+- `Up` / `Down`: move the right paddle
+- `Space`: pause or resume
+- `R`: restart
+- `Esc`: return to the library
+
 ## Games
 
 - Snake

@@ -1,4 +1,5 @@
 mod library;
+mod pong;
 mod tetris;
 mod tic_tac_toe;
 mod welcome;
@@ -30,6 +31,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         Screen::Library => library::render(frame, inner, app.selected),
         Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe),
         Screen::Tetris => tetris::render(frame, inner, &app.tetris),
+        Screen::Pong => pong::render(frame, inner, &app.pong),
     }
     if let Some(msg) = &app.message {
         let w = area.width.min(42);

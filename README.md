@@ -2,7 +2,18 @@
 
 A collection of simple games played entirely in your terminal. Built in Rust with [Ratatui](https://ratatui.rs/) and Crossterm.
 
-## Run
+## Install
+
+On Linux or macOS, with Git and Rust/Cargo installed, run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Naveen77qwerty/Terminal-Arcade/main/scripts/install.sh | sh
+terminal-arcade
+```
+
+The installer builds the app and puts the executable in `~/.local/bin`. Make sure that directory is on your `PATH`.
+
+## Run from source
 
 You need a Rust toolchain installed. From the repository directory, start the app with:
 

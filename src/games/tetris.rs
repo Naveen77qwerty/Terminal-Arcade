@@ -1,3 +1,5 @@
+use crossterm::event::KeyCode;
+
 pub const WIDTH: usize = 10;
 pub const HEIGHT: usize = 20;
 const SHAPES: [[(i32, i32); 4]; 7] = [
@@ -126,16 +128,12 @@ mod tests {
     #[test]
     fn completed_rows_clear_and_score() {
         let mut game = Tetris::default();
-        game.board[HEIGHT - 1][0] = false;
-        game.board[HEIGHT - 1][1] = false;
-        game.board[HEIGHT - 1][2] = false;
-        game.board[HEIGHT - 1][3] = false;
-        game.piece = 0;
+        game.board[HEIGHT - 1] = [true; WIDTH];
+        game.piece = 1;
         game.x = 0;
-        game.y = (HEIGHT - 3) as i32;
+        game.y = (HEIGHT - 2) as i32;
         game.step();
         assert_eq!(game.score, 100);
         assert!(!game.board[0].iter().any(|cell| *cell));
     }
 }
-use crossterm::event::KeyCode;

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::games::{game_2048::Game2048, pong::Pong, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{game_2048::Game2048, minesweeper::Minesweeper, pong::Pong, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -11,6 +11,7 @@ pub enum Screen {
     Pong,
     Snake,
     Game2048,
+    Minesweeper,
 }
 
 pub struct App {
@@ -23,6 +24,7 @@ pub struct App {
     pub pong: Pong,
     pub snake: Snake,
     pub game_2048: Game2048,
+    pub minesweeper: Minesweeper,
     pub last_drop: Instant,
 }
 
@@ -48,6 +50,7 @@ impl Default for App {
             pong: Pong::default(),
             snake: Snake::default(),
             game_2048: Game2048::default(),
+            minesweeper: Minesweeper::default(),
             last_drop: Instant::now(),
         }
     }

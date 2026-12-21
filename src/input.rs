@@ -37,6 +37,7 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             }
             KeyCode::Enter if app.selected == 4 => { app.game_2048.reset(); app.screen = Screen::Game2048; }
             KeyCode::Enter if app.selected == 0 => { app.snake.reset(); app.last_drop = std::time::Instant::now(); app.screen = Screen::Snake; }
+            KeyCode::Enter if app.selected == 5 => { app.minesweeper.reset(); app.screen = Screen::Minesweeper; }
             KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
             _ => {}
         },
@@ -56,6 +57,7 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             other => app.pong.handle_key(other),
         },
         Screen::Game2048 => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, KeyCode::Char('r') => app.game_2048.reset(), other => app.game_2048.move_dir(other) },
+        Screen::Minesweeper => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.minesweeper.handle_key(other) },
         Screen::Snake => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.snake.handle_key(other) },
     }
 }

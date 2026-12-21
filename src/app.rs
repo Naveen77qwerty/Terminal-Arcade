@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::games::{pong::Pong, tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{pong::Pong, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -9,6 +9,7 @@ pub enum Screen {
     TicTacToe,
     Tetris,
     Pong,
+    Snake,
 }
 
 pub struct App {
@@ -19,6 +20,7 @@ pub struct App {
     pub tic_tac_toe: TicTacToe,
     pub tetris: Tetris,
     pub pong: Pong,
+    pub snake: Snake,
     pub last_drop: Instant,
 }
 
@@ -42,6 +44,7 @@ impl Default for App {
             tic_tac_toe: TicTacToe::default(),
             tetris: Tetris::default(),
             pong: Pong::default(),
+            snake: Snake::default(),
             last_drop: Instant::now(),
         }
     }
@@ -58,5 +61,6 @@ impl App {
             self.pong.update(dt);
             self.last_drop = Instant::now();
         }
+        if self.screen == Screen::Snake && self.last_drop.elapsed() >= Duration::from_millis(150) { self.snake.step(); self.last_drop = Instant::now(); }
     }
 }

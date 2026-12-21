@@ -35,6 +35,7 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
                 app.last_drop = std::time::Instant::now();
                 app.screen = Screen::Pong;
             }
+            KeyCode::Enter if app.selected == 0 => { app.snake.reset(); app.last_drop = std::time::Instant::now(); app.screen = Screen::Snake; }
             KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
             _ => {}
         },
@@ -53,5 +54,6 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Char('q') => app.running = false,
             other => app.pong.handle_key(other),
         },
+        Screen::Snake => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q') => app.running = false, other => app.snake.handle_key(other) },
     }
 }

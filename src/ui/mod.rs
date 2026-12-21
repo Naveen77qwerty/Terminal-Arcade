@@ -19,6 +19,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     frame.render_widget(
         Block::default()
             .borders(Borders::ALL)
+            .border_type(ratatui::widgets::BorderType::Rounded)
             .border_style(Style::default().fg(ACCENT)),
         area,
     );
@@ -52,6 +53,7 @@ pub fn render(frame: &mut Frame, app: &App) {
                 Block::default()
                     .title(" Notice ")
                     .borders(Borders::ALL)
+                    .border_type(ratatui::widgets::BorderType::Rounded)
                     .border_style(Style::default().fg(ACCENT)),
             ),
             r,

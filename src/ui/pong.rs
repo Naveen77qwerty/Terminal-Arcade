@@ -32,6 +32,7 @@ pub fn render(frame: &mut Frame, area: Rect, game: &Pong) {
     frame.render_widget(
         Block::default()
             .borders(Borders::ALL)
+                    .border_type(ratatui::widgets::BorderType::Rounded)
             .border_style(Style::default().fg(Color::DarkGray)),
         play,
     );

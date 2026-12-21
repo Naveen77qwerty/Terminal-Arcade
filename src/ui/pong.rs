@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::{Line, Span},
+    text::Line,
     widgets::{Block, Borders, Paragraph},
 };
 
@@ -39,26 +39,15 @@ pub fn render(frame: &mut Frame, area: Rect, game: &Pong) {
     let h = play.height.saturating_sub(2) as f32;
     let left_x = play.x + 2;
     let right_x = play.x + play.width.saturating_sub(3);
-    let paddle = |y: f32| -> Vec<Span<'static>> {
-        let mut s = vec![Span::raw(" "); play.width as usize];
-        let cy = (y / 24.0 * h) as usize;
-        let ph = ((4.0 / 24.0 * h).max(2.0)) as usize;
-        for yy in cy.saturating_sub(ph / 2)..(cy + ph / 2).min(play.height as usize) {
-            if yy < s.len() {
-                s[yy] = Span::styled("█", Style::default().fg(ACCENT));
-            }
-        }
-        s
-    };
+    let paddle_height = (4.0 / 24.0 * h).max(2.0) as u16;
     for (x, y) in [(left_x, game.left_y), (right_x, game.right_y)] {
-        let spans = paddle(y);
-        for (i, span) in spans.into_iter().enumerate() {
-            if span.content.is_empty() {
-                continue;
-            }
+        let center = (y / 24.0 * h) as u16;
+        let top = center.saturating_sub(paddle_height / 2);
+        let bottom = (center + paddle_height / 2).min(h as u16);
+        for row in top..bottom {
             frame.render_widget(
-                Paragraph::new(span).style(Style::default().fg(ACCENT)),
-                Rect::new(x, play.y + i as u16, 1, 1),
+                Paragraph::new("█").style(Style::default().fg(ACCENT)),
+                Rect::new(x, play.y + 1 + row, 1, 1),
             );
         }
     }
@@ -87,4 +76,21 @@ pub fn render(frame: &mut Frame, area: Rect, game: &Pong) {
             .style(Style::default().fg(Color::Gray)),
         rows[2],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn renders_inside_a_wide_terminal() {
+        let mut terminal = Terminal::new(TestBackend::new(97, 48)).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = Rect::new(1, 1, 95, 46);
+                render(frame, area, &Pong::default());
+            })
+            .unwrap();
+    }
 }

@@ -16,19 +16,19 @@ use ratatui::{
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
-    frame.render_widget(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(ratatui::widgets::BorderType::Rounded)
-            .border_style(Style::default().fg(ACCENT)),
-        area,
-    );
-    let inner = Rect {
-        x: area.x.saturating_add(1),
-        y: area.y.saturating_add(1),
-        width: area.width.saturating_sub(2),
-        height: area.height.saturating_sub(2),
-    };
+    if app.screen != Screen::Welcome {
+        frame.render_widget(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(ratatui::widgets::BorderType::Rounded)
+                .border_style(Style::default().fg(ACCENT)),
+            area,
+        );
+    }
+    let inner = if app.screen == Screen::Welcome { area } else { Rect {
+        x: area.x.saturating_add(1), y: area.y.saturating_add(1),
+        width: area.width.saturating_sub(2), height: area.height.saturating_sub(2),
+    }};
     match app.screen {
         Screen::Welcome => welcome::render(frame, inner),
         Screen::Library => library::render(frame, inner, app.selected),

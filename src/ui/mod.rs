@@ -1,4 +1,5 @@
 mod library;
+mod game_2048;
 mod pong;
 mod snake;
 mod tetris;
@@ -34,6 +35,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         Screen::Tetris => tetris::render(frame, inner, &app.tetris),
         Screen::Pong => pong::render(frame, inner, &app.pong),
         Screen::Snake => snake::render(frame, inner, &app.snake),
+        Screen::Game2048 => game_2048::render(frame, inner, &app.game_2048),
     }
     if let Some(msg) = &app.message {
         let w = area.width.min(42);

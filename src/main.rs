@@ -18,6 +18,7 @@ use ratatui::{
 enum Screen {
     Welcome,
     Library,
+    TicTacToe,
 }
 
 struct App {
@@ -25,6 +26,9 @@ struct App {
     selected: usize,
     message: Option<String>,
     running: bool,
+    board: [char; 9],
+    turn: char,
+    outcome: Option<char>,
 }
 
 const GAMES: [&str; 6] = [
@@ -58,6 +62,9 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
         selected: 0,
         message: None,
         running: true,
+        board: [' '; 9],
+        turn: 'X',
+        outcome: None,
     };
     while app.running {
         terminal.draw(|frame| render(frame, &app))?;
@@ -92,7 +99,34 @@ fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Down | KeyCode::Char('j') if app.selected + 3 < GAMES.len() => {
                 app.selected += 3
             }
+            KeyCode::Enter if app.selected == 1 => {
+                app.board = [' '; 9];
+                app.turn = 'X';
+                app.outcome = None;
+                app.screen = Screen::TicTacToe;
+            }
             KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
+            _ => {}
+        },
+        Screen::TicTacToe => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q') => app.running = false,
+            KeyCode::Char('r') => {
+                app.board = [' '; 9];
+                app.turn = 'X';
+                app.outcome = None;
+            }
+            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down => {}
+            KeyCode::Char(c @ '1'..='9') if app.outcome.is_none() => {
+                let index = c as usize - '1' as usize;
+                if app.board[index] == ' ' {
+                    app.board[index] = app.turn;
+                    app.outcome = game_outcome(&app.board);
+                    if app.outcome.is_none() {
+                        app.turn = if app.turn == 'X' { 'O' } else { 'X' };
+                    }
+                }
+            }
             _ => {}
         },
     }
@@ -113,6 +147,7 @@ fn render(frame: &mut Frame, app: &App) {
     match app.screen {
         Screen::Welcome => welcome(frame, inner),
         Screen::Library => library(frame, inner, app.selected),
+        Screen::TicTacToe => tic_tac_toe(frame, inner, app),
     }
     if let Some(message) = &app.message {
         popup(frame, area, message);
@@ -236,5 +271,93 @@ fn popup(frame: &mut Frame, area: Rect, message: &str) {
                     .border_style(Style::default().fg(ACCENT)),
             ),
         rect,
+    );
+}
+
+fn game_outcome(board: &[char; 9]) -> Option<char> {
+    const LINES: [[usize; 3]; 8] = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6],
+    ];
+    for [a, b, c] in LINES {
+        if board[a] != ' ' && board[a] == board[b] && board[b] == board[c] {
+            return Some(board[a]);
+        }
+    }
+    if board.iter().all(|cell| *cell != ' ') {
+        Some('D')
+    } else {
+        None
+    }
+}
+
+fn tic_tac_toe(frame: &mut Frame, area: Rect, app: &App) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(9),
+            Constraint::Length(3),
+        ])
+        .split(area);
+    frame.render_widget(
+        Paragraph::new("TIC-TAC-TOE")
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        rows[0],
+    );
+    let cells = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Ratio(1, 3); 3])
+        .split(rows[1]);
+    for row in 0..3 {
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Ratio(1, 3); 3])
+            .split(cells[row]);
+        for col in 0..3 {
+            let i = row * 3 + col;
+            let value = if app.board[i] == ' ' {
+                (i + 1).to_string()
+            } else {
+                app.board[i].to_string()
+            };
+            let color = match app.board[i] {
+                'X' => ACCENT,
+                'O' => Color::LightRed,
+                _ => Color::Gray,
+            };
+            frame.render_widget(
+                Paragraph::new(value)
+                    .alignment(Alignment::Center)
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_style(Style::default().fg(Color::DarkGray)),
+                    )
+                    .style(Style::default().fg(color).add_modifier(Modifier::BOLD)),
+                cols[col],
+            );
+        }
+    }
+    let status = match app.outcome {
+        Some('D') => "Draw!  [R] Replay   [Esc] Library".to_string(),
+        Some(winner) => format!("{winner} wins!  [R] Replay   [Esc] Library"),
+        _ => format!(
+            "{}'s turn — press a number 1–9   [R] Restart   [Esc] Library",
+            app.turn
+        ),
+    };
+    frame.render_widget(
+        Paragraph::new(status)
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(Color::Gray)),
+        rows[2],
     );
 }

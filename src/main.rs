@@ -1,4 +1,8 @@
-use std::{error::Error, io, time::Duration};
+use std::{
+    error::Error,
+    io,
+    time::{Duration, Instant},
+};
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
@@ -19,6 +23,7 @@ enum Screen {
     Welcome,
     Library,
     TicTacToe,
+    Tetris,
 }
 
 struct App {
@@ -29,6 +34,14 @@ struct App {
     board: [char; 9],
     turn: char,
     outcome: Option<char>,
+    tetris: [[bool; 10]; 20],
+    piece: usize,
+    px: i32,
+    py: i32,
+    rotation: usize,
+    tetris_over: bool,
+    score: u32,
+    last_drop: Instant,
 }
 
 const GAMES: [&str; 6] = [
@@ -65,6 +78,14 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
         board: [' '; 9],
         turn: 'X',
         outcome: None,
+        tetris: [[false; 10]; 20],
+        piece: 0,
+        px: 3,
+        py: 0,
+        rotation: 0,
+        tetris_over: false,
+        score: 0,
+        last_drop: Instant::now(),
     };
     while app.running {
         terminal.draw(|frame| render(frame, &app))?;
@@ -74,6 +95,10 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
                     handle_key(&mut app, key.code);
                 }
             }
+        }
+        if app.screen == Screen::Tetris && app.last_drop.elapsed() >= Duration::from_millis(650) {
+            tetris_step(&mut app);
+            app.last_drop = Instant::now();
         }
     }
     Ok(())
@@ -105,6 +130,10 @@ fn handle_key(app: &mut App, key: KeyCode) {
                 app.outcome = None;
                 app.screen = Screen::TicTacToe;
             }
+            KeyCode::Enter if app.selected == 3 => {
+                reset_tetris(app);
+                app.screen = Screen::Tetris;
+            }
             KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
             _ => {}
         },
@@ -129,6 +158,16 @@ fn handle_key(app: &mut App, key: KeyCode) {
             }
             _ => {}
         },
+        Screen::Tetris => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q') => app.running = false,
+            KeyCode::Char('r') => reset_tetris(app),
+            KeyCode::Left => tetris_move(app, -1),
+            KeyCode::Right => tetris_move(app, 1),
+            KeyCode::Down => tetris_step(app),
+            KeyCode::Up | KeyCode::Char(' ') => tetris_rotate(app),
+            _ => {}
+        },
     }
 }
 
@@ -148,6 +187,7 @@ fn render(frame: &mut Frame, app: &App) {
         Screen::Welcome => welcome(frame, inner),
         Screen::Library => library(frame, inner, app.selected),
         Screen::TicTacToe => tic_tac_toe(frame, inner, app),
+        Screen::Tetris => tetris_ui(frame, inner, app),
     }
     if let Some(message) = &app.message {
         popup(frame, area, message);
@@ -295,6 +335,171 @@ fn game_outcome(board: &[char; 9]) -> Option<char> {
     } else {
         None
     }
+}
+
+const SHAPES: [[(i32, i32); 4]; 7] = [
+    [(0, 1), (1, 1), (2, 1), (3, 1)],
+    [(1, 0), (2, 0), (1, 1), (2, 1)],
+    [(1, 0), (0, 1), (1, 1), (2, 1)],
+    [(1, 0), (2, 0), (0, 1), (1, 1)],
+    [(0, 0), (1, 0), (1, 1), (2, 1)],
+    [(0, 0), (0, 1), (1, 1), (2, 1)],
+    [(2, 0), (0, 1), (1, 1), (2, 1)],
+];
+fn reset_tetris(app: &mut App) {
+    app.tetris = [[false; 10]; 20];
+    app.piece = 0;
+    app.px = 3;
+    app.py = 0;
+    app.rotation = 0;
+    app.tetris_over = false;
+    app.score = 0;
+    app.last_drop = Instant::now();
+}
+fn cells(app: &App) -> [(i32, i32); 4] {
+    SHAPES[app.piece].map(|(x, y)| {
+        let (mut x, mut y) = (x, y);
+        for _ in 0..app.rotation {
+            (x, y) = (3 - y, x);
+        }
+        (app.px + x, app.py + y)
+    })
+}
+fn fits(app: &App, dx: i32, dy: i32, rot: usize) -> bool {
+    let test = App {
+        piece: app.piece,
+        px: app.px + dx,
+        py: app.py + dy,
+        rotation: rot,
+        ..dummy_app()
+    };
+    cells(&test)
+        .iter()
+        .all(|&(x, y)| x >= 0 && x < 10 && y < 20 && (y < 0 || !app.tetris[y as usize][x as usize]))
+}
+fn dummy_app() -> App {
+    App {
+        screen: Screen::Tetris,
+        selected: 0,
+        message: None,
+        running: true,
+        board: [' '; 9],
+        turn: 'X',
+        outcome: None,
+        tetris: [[false; 10]; 20],
+        piece: 0,
+        px: 0,
+        py: 0,
+        rotation: 0,
+        tetris_over: false,
+        score: 0,
+        last_drop: Instant::now(),
+    }
+}
+fn tetris_move(app: &mut App, dx: i32) {
+    if !app.tetris_over && fits(app, dx, 0, app.rotation) {
+        app.px += dx;
+    }
+}
+fn tetris_rotate(app: &mut App) {
+    let r = (app.rotation + 1) % 4;
+    if !app.tetris_over && fits(app, 0, 0, r) {
+        app.rotation = r;
+    }
+}
+fn tetris_step(app: &mut App) {
+    if app.tetris_over {
+        return;
+    }
+    if fits(app, 0, 1, app.rotation) {
+        app.py += 1;
+        return;
+    }
+    for (x, y) in cells(app) {
+        if y >= 0 && y < 20 {
+            app.tetris[y as usize][x as usize] = true;
+        }
+    }
+    let mut kept = Vec::new();
+    let mut cleared = 0;
+    for row in app.tetris {
+        if row.iter().all(|v| *v) {
+            cleared += 1
+        } else {
+            kept.push(row)
+        }
+    }
+    for _ in 0..cleared {
+        kept.insert(0, [false; 10]);
+    }
+    app.tetris = kept.try_into().unwrap_or([[false; 10]; 20]);
+    app.score += cleared * 100;
+    app.piece = (app.piece + 1) % 7;
+    app.px = 3;
+    app.py = 0;
+    app.rotation = 0;
+    if !fits(app, 0, 0, 0) {
+        app.tetris_over = true;
+    }
+}
+fn tetris_ui(frame: &mut Frame, area: Rect, app: &App) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(10),
+            Constraint::Length(3),
+        ])
+        .split(area);
+    frame.render_widget(
+        Paragraph::new("TETRIS")
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        rows[0],
+    );
+    let board = Block::default()
+        .title(format!(" Board  •  Score: {} ", app.score))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(ACCENT));
+    let mut lines = Vec::new();
+    for y in 0..20 {
+        let mut spans = vec![Span::raw(" ")];
+        for x in 0..10 {
+            let falling = !app.tetris_over && cells(app).contains(&(x as i32, y as i32));
+            let occupied = app.tetris[y][x] || falling;
+            spans.push(Span::styled(
+                if occupied { "██" } else { "  " },
+                Style::default().fg(if falling { ACCENT } else { Color::Blue }),
+            ));
+        }
+        lines.push(Line::from(spans));
+    }
+    let layout = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Min(22), Constraint::Length(28)])
+        .split(rows[1]);
+    frame.render_widget(Paragraph::new(lines).block(board), layout[0]);
+    let text = if app.tetris_over {
+        "GAME OVER\n\n[R] Restart\n[Esc] Library".to_string()
+    } else {
+        "← → Move\n↑ / Space Rotate\n↓ Soft drop\n[R] Restart\n[Esc] Library".to_string()
+    };
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(Block::default().title(" Controls ").borders(Borders::ALL))
+            .style(Style::default().fg(Color::Gray)),
+        layout[1],
+    );
+    frame.render_widget(
+        Paragraph::new(if app.tetris_over {
+            "Game over"
+        } else {
+            "Piece falls automatically"
+        })
+        .alignment(Alignment::Center)
+        .style(Style::default().fg(Color::Gray)),
+        rows[2],
+    );
 }
 
 fn tic_tac_toe(frame: &mut Frame, area: Rect, app: &App) {

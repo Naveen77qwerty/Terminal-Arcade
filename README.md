@@ -1,5 +1,7 @@
 # Terminal Arcade
 
+![Terminal Arcade: play terminal-style mini games](assets/terminal_arcade.png)
+
 A collection of simple games played entirely in your terminal. Built in Rust with [Ratatui](https://ratatui.rs/) and Crossterm.
 
 ## Install
@@ -35,27 +37,52 @@ cargo run
 - `Esc` or `Backspace`: return to the welcome screen
 - `Q`: quit
 
+### In any game
+
+- `R`: restart
+- `Esc`: return to the library
+- `Q`: quit
+
+### Snake
+
+- `Arrow keys` or `W/A/S/D`: steer
+- `Space`: pause or resume
+
+### Tic-Tac-Toe
+
+- `1`–`9`: place your mark (players take turns as `X` and `O`)
+
 ### Pong
 
 - `W` / `S`: move the left paddle
 - `Up` / `Down`: move the right paddle
 - `Space`: pause or resume
-- `R`: restart
-- `Esc`: return to the library
 
-## Games
+The first player to 5 points wins.
 
-- Snake
-- Tic-Tac-Toe
-- Pong
-- Tetris
-- 2048
-- Minesweeper
+### Tetris
+
+- `Left` / `Right`: move the piece
+- `Up` or `Space`: rotate
+- `Down`: move down one row
+
+### 2048
+
+- `Arrow keys`: slide the tiles; matching tiles merge
+
+### Minesweeper
+
+- `Arrow keys`, `W/A/S/D` or `H/J/K/L`: move the cursor
+- `Enter` or `Space`: reveal a square
+- `F`: place or remove a flag
+
+The board is 9×9 with 10 mines. Your first reveal is always safe.
 
 ## Development
 
-Check that the project builds with:
+Check that the project builds and the tests pass with:
 
 ```sh
 cargo check
+cargo test
 ```

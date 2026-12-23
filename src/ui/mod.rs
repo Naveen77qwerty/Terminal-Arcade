@@ -21,8 +21,6 @@ use theme::{ACCENT, GOLD, MUTED, TEXT, bold, fg, hints};
 
 /// Key hints for the library until it gets its own.
 const HOME: &[(&str, &str)] = &[("esc", "home"), ("q", "quit")];
-/// Key hints for games that still draw their own controls footer.
-const BACK: &[(&str, &str)] = &[("esc", "library"), ("q", "quit")];
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
@@ -33,7 +31,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         let (name, status, keys) = match app.screen {
             Screen::Library => ("LIBRARY", Line::default(), HOME),
             Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
-            Screen::TicTacToe => ("TIC-TAC-TOE", Line::default(), BACK),
+            Screen::TicTacToe => ("TIC-TAC-TOE", tic_tac_toe::status(&app.tic_tac_toe), tic_tac_toe::KEYS),
             Screen::Pong => ("PONG", pong::status(&app.pong), pong::KEYS),
             Screen::Tetris => ("TETRIS", tetris::status(&app.tetris), tetris::KEYS),
             Screen::Game2048 => ("2048", game_2048::status(&app.game_2048), game_2048::KEYS),
@@ -44,7 +42,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         match app.screen {
             Screen::Library => library::render(frame, inner, app.selected),
             Screen::Snake => snake::render(frame, inner, &app.snake, clock),
-            Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe),
+            Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe, clock),
             Screen::Pong => pong::render(frame, inner, &app.pong),
             Screen::Tetris => tetris::render(frame, inner, &app.tetris),
             Screen::Game2048 => game_2048::render(frame, inner, &app.game_2048),

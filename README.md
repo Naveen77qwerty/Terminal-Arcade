@@ -78,6 +78,21 @@ The first player to 5 points wins.
 
 The board is 9×9 with 10 mines. Your first reveal is always safe.
 
+### Chess
+
+- `Arrow keys`, `W/A/S/D` or `H/J/K/L`: move the cursor
+- `Enter` or `Space`: pick up a piece, then press again on a highlighted square to move it
+
+You play the CPU. Before the game, choose White or Black and the CPU level (Easy, Normal or Hard). Pawns always promote to a queen.
+
+### Sand Tetris
+
+- `Left` / `Right`: move the piece
+- `Up` or `Space`: rotate
+- `Down`: move down one block
+
+Pieces crumble into sand when they land. Sand of one colour that reaches from the left wall to the right wall clears. Sand Tetris needs a terminal of at least 80×24.
+
 ## Development
 
 Check that the project builds and the tests pass with:

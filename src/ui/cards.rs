@@ -4,11 +4,17 @@
 use std::collections::VecDeque;
 
 use super::{
+    chess::{DARK, LIGHT, glyph, piece_color},
     game_2048::{SLOT, tile_colors},
     minesweeper::{COVER, NUMBER_COLORS},
     pixels::Canvas,
     theme::{ACCENT, CORAL, DIM, FAINT, INK, MUTED, WHITE, bold, center, ease_out, fg, fill, mix, pulse, put},
+    sand_tetris::grain_color,
     tic_tac_toe::draw_mark,
+};
+use crate::games::{
+    chess::{Kind, Player},
+    sand_tetris::{GRAIN, Grain, SAND_STEP, SandTetris},
 };
 use ratatui::{
     buffer::Buffer,
@@ -18,7 +24,7 @@ use ratatui::{
 
 /// The frame each card holds while idle. A selected card plays on from here,
 /// so selecting a card never jump-cuts.
-pub const POSTER: [u64; 6] = [0, 3220, 500, 480, 0, 0];
+pub const POSTER: [u64; 8] = [0, 3220, 500, 480, 0, 0, 0, 0];
 
 pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     if area.width < 8 || area.height < 3 {
@@ -30,7 +36,9 @@ pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
         2 => pong(buf, area, t, b),
         3 => tetris(buf, area, t, b),
         4 => game_2048(buf, area, t, b),
-        _ => minesweeper(buf, area, t, b),
+        5 => minesweeper(buf, area, t, b),
+        6 => chess(buf, area, t, b),
+        _ => sand_tetris(buf, area, t, b),
     }
 }
 
@@ -432,6 +440,124 @@ fn minesweeper(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     }
 }
 
+/// A game's last moves: a knight steps out, Black develops, and a rook slides
+/// up the open file to mate on the back rank, where the king blinks. Squares
+/// are two columns wide; short cards show the top ranks, where it happens.
+fn chess(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    use Kind::*;
+    use Player::*;
+    const START: u64 = 150;
+    const STEP: u64 = 750;
+    const SLIDE: u64 = 260;
+    // (file, rank), with a1 at (0, 0).
+    const MOVES: [((i32, i32), (i32, i32)); 3] = [((2, 2), (3, 4)), ((1, 7), (2, 5)), ((4, 2), (4, 7))];
+    let mut pieces: Vec<(Kind, Player, (i32, i32))> = vec![(King, White, (6, 0)), (Rook, White, (4, 2)), (Knight, White, (2, 2))];
+    pieces.extend([0, 1, 2, 5, 6, 7].map(|f| (Pawn, White, (f, 1))));
+    pieces.extend([(King, Black, (6, 7)), (Rook, Black, (0, 7)), (Knight, Black, (1, 7)), (Bishop, Black, (2, 7))]);
+    pieces.extend([0, 1, 2, 5, 6, 7].map(|f| (Pawn, Black, (f, 6))));
+    let rows = area.height.min(8);
+    let Some(board) = center(area, 16, rows).filter(|_| rows >= 3) else {
+        return;
+    };
+    for row in 0..rows {
+        for file in 0..8u16 {
+            let light = (7 - row + file) % 2 == 1;
+            fill(buf, Rect::new(board.x + 2 * file, board.y + row, 2, 1), tint(if light { LIGHT } else { DARK }, b));
+        }
+    }
+    let t = t % (START + 3 * STEP + 1400);
+    let done = (0..3).filter(|&k| t >= START + k * STEP + SLIDE).count();
+    for &(from, to) in &MOVES[..done] {
+        if let Some(p) = pieces.iter_mut().find(|p| p.2 == from) {
+            p.2 = to;
+        }
+    }
+    let moving = (done < 3 && t >= START + done as u64 * STEP).then(|| MOVES[done]);
+    let mate_at = START + 2 * STEP + SLIDE;
+    // A piece's cell, if its rank is on the card.
+    let cell = |f: f32, r: f32| {
+        let row = (7.0 - r).round() as i32;
+        (0..rows as i32).contains(&row).then(|| (board.x + (2.0 * f).round() as u16, board.y + row as u16))
+    };
+    for &(kind, owner, (f, r)) in &pieces {
+        let Some((x, y)) = cell(f as f32, r as f32) else { continue };
+        if moving.is_some_and(|(from, _)| from == (f, r)) {
+            continue;
+        }
+        if kind == King && owner == Black && t >= mate_at && ((t - mate_at) / 220).is_multiple_of(2) {
+            fill(buf, Rect::new(x, y, 2, 1), tint(CORAL, b));
+        }
+        put(buf, area, x, y, glyph(kind), bold(tint(piece_color(owner), b)));
+    }
+    if let Some((from, to)) = moving
+        && let Some(&(kind, owner, _)) = pieces.iter().find(|p| p.2 == from)
+    {
+        let e = ease_out((t - START - done as u64 * STEP) as f32 / SLIDE as f32);
+        let lerp = |a: i32, z: i32| a as f32 + (z - a) as f32 * e;
+        if let Some((x, y)) = cell(lerp(from.0, to.0), lerp(from.1, to.1)) {
+            put(buf, area, x, y, glyph(kind), bold(tint(piece_color(owner), b)));
+        }
+    }
+}
+
+/// A yellow piece drops into a gap in a yellow band of sand and crumbles into
+/// it. The band, now joined wall to wall, flashes and clears.
+fn sand_tetris(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const LOOP: u64 = 2800;
+    let mut cv = Canvas::new(area);
+    let (w, h) = ((cv.w - 2) as usize, (cv.h - 1) as usize);
+    if w < 14 || h < 9 {
+        return;
+    }
+    let wall = tint(MUTED, b);
+    cv.rect(0, 0, 1, cv.h, wall);
+    cv.rect(cv.w - 1, 0, 1, cv.h, wall);
+    cv.rect(0, cv.h - 1, cv.w, 1, wall);
+    let mut g = SandTetris::seeded(w, h, 0x5EED);
+    let speckle = |x: usize, y: usize| ((x * 7 + y * 3) % 4) as u8;
+    // A floor in block-wide stripes of two colours, which never join up, and
+    // a band with a V-shaped gap whose sides are steep enough to stay put.
+    let gap = (w - 6) / 2;
+    for (y, row) in g.sand.iter_mut().enumerate().skip(h - 2) {
+        for (x, cell) in row.iter_mut().enumerate() {
+            *cell = Some(Grain { color: 2 + (x / 3 % 2) as u8, shade: speckle(x, y) });
+        }
+    }
+    for (depth, y) in (h - 5..h - 2).enumerate() {
+        let open = gap + depth - 2..gap + 8 - depth;
+        for x in (0..w).filter(|x| !open.contains(x)) {
+            g.sand[y][x] = Some(Grain { color: 0, shade: speckle(x, y) });
+        }
+    }
+    (g.piece, g.color, g.rotation, g.x, g.y) = (1, 0, 0, gap as i32 - GRAIN, 0);
+    // After the piece lands, only the sand moves; no more pieces fall.
+    let mut landed = false;
+    for _ in 0..(t % LOOP) / 25 {
+        if landed {
+            g.step_sand();
+            continue;
+        }
+        let y = g.y;
+        g.update(SAND_STEP);
+        landed = g.y < y;
+    }
+    let lit = (g.flash / 3) % 2 == 1;
+    for (y, row) in g.sand.iter().enumerate() {
+        for (x, grain) in row.iter().enumerate() {
+            if let Some(grain) = grain {
+                let c = if lit && g.clearing.contains(&(x, y)) { WHITE } else { grain_color(*grain) };
+                cv.set(x as i32 + 1, y as i32, tint(c, b));
+            }
+        }
+    }
+    if !landed {
+        for (x, y, grain) in g.piece_grains() {
+            cv.set(x + 1, y, tint(grain_color(grain), b));
+        }
+    }
+    cv.draw(buf, area);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,7 +566,7 @@ mod tests {
     /// outside their box, at any size or moment.
     #[test]
     fn scenes_stay_inside_their_area() {
-        for game in 0..6 {
+        for game in 0..POSTER.len() {
             for (w, h) in [(8, 3), (12, 4), (20, 5), (20, 7), (26, 9), (36, 13), (60, 20)] {
                 for t in [0, 35, 199, 480, 777, 1500, 2600, 3220, 5000, 12_345, 600_000] {
                     let outer = Rect::new(0, 0, w + 4, h + 4);

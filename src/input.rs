@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::app::{App, GAMES, Screen};
-use crate::games::{minesweeper::Minesweeper, snake::Snake, tetris::Tetris};
+use crate::games::{minesweeper::Minesweeper, sand_tetris::SandTetris, snake::Snake, tetris::Tetris};
 use crate::setup;
 use crossterm::event::KeyCode;
 
@@ -61,6 +61,23 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
         Screen::Game2048 => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, KeyCode::Char('r') => app.game_2048.reset(), other => app.game_2048.move_dir(other) },
         Screen::Minesweeper => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.minesweeper.handle_key(other) },
         Screen::Snake => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.snake.handle_key(other) },
+        Screen::Chess => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => {
+                let before = app.chess.moves;
+                app.chess.handle_key(other);
+                if app.chess.moves != before {
+                    // The CPU's thinking time counts from the latest move.
+                    app.last_drop = Instant::now();
+                }
+            }
+        },
+        Screen::SandTetris => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.sand_tetris.handle_key(other),
+        },
     }
 }
 
@@ -127,6 +144,15 @@ fn start(app: &mut App) {
             let (rows, cols, mines) = setup::minefield(picks[0], app.term);
             app.minesweeper = Minesweeper::new(rows, cols, mines);
             app.screen = Screen::Minesweeper;
+        }
+        6 => {
+            app.chess.cpu = setup::chess_cpu(picks);
+            app.chess.reset();
+            app.screen = Screen::Chess;
+        }
+        7 => {
+            app.sand_tetris = SandTetris::default();
+            app.screen = Screen::SandTetris;
         }
         _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
     }

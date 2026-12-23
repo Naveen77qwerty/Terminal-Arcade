@@ -1,11 +1,12 @@
 use super::{
+    cards,
     theme::{FAINT, MUTED, SHADOW, TEXT, bold, ease_out, fg, mix, put, stats},
 };
 use crate::app::GAMES;
 use ratatui::{
     Frame,
     buffer::Buffer,
-    layout::Rect,
+    layout::{Margin, Rect},
     style::Color,
     text::{Line, Span},
     widgets::{Block, BorderType, Clear, Widget},
@@ -95,11 +96,11 @@ pub fn render(frame: &mut Frame, area: Rect, selected: usize, anim: u64) {
     };
     let buf = frame.buffer_mut();
     for &(i, rect) in cards.iter().filter(|(i, _)| *i != selected) {
-        card(buf, rect, i, 0.0);
+        card(buf, rect, i, 0.0, cards::POSTER[i]);
     }
     if let Some(&(i, rest)) = cards.iter().find(|(i, _)| *i == selected) {
-        // The selected card lifts a row and casts a shadow while its colour
-        // eases up.
+        // The selected card lifts a row and casts a shadow, while its colour
+        // eases up and its scene plays on from the idle frame.
         let k = ease_out(anim as f32 / EASE_MS);
         let rect = if anim >= LIFT_MS {
             shadow(buf, area, Rect { y: rest.y - LIFT, ..rest });
@@ -107,14 +108,14 @@ pub fn render(frame: &mut Frame, area: Rect, selected: usize, anim: u64) {
         } else {
             rest
         };
-        card(buf, rect, i, k);
+        card(buf, rect, i, k, cards::POSTER[i] + anim);
     }
     details(buf, area, selected, page, pages);
 }
 
-/// One card: the game name set into the top edge and the player count in the
-/// bottom edge. `k` runs from 0 (idle) to 1 (fully selected).
-fn card(buf: &mut Buffer, rect: Rect, i: usize, k: f32) {
+/// One card: the game name set into the top edge, player count in the bottom
+/// edge, and the scene inside. `k` runs from 0 (idle) to 1 (fully selected).
+fn card(buf: &mut Buffer, rect: Rect, i: usize, k: f32, t: u64) {
     let meta = &META[i];
     let selected = k > 0.0;
     let name = if selected {
@@ -127,8 +128,10 @@ fn card(buf: &mut Buffer, rect: Rect, i: usize, k: f32) {
         .border_style(fg(mix(FAINT, meta.color, k)))
         .title_top(Line::from(name))
         .title_bottom(Line::from(Span::styled(format!(" {} ", meta.players), fg(mix(FAINT, MUTED, 0.5 + k / 2.0)))).right_aligned());
+    let art = block.inner(rect).inner(Margin { horizontal: 1, vertical: 0 });
     Clear.render(rect, buf);
     block.render(rect, buf);
+    cards::draw(i, buf, art, t, 0.35 + 0.65 * k);
 }
 
 /// A drop shadow one cell right and down: a full-block column on the right and
@@ -182,6 +185,28 @@ mod tests {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         t.draw(|f| render(f, f.area(), selected, anim)).unwrap();
         t.backend().buffer().clone()
+    }
+
+    #[test]
+    fn only_the_selected_card_moves() {
+        for (w, h) in [(78, 22), (118, 38), (60, 30), (40, 40), (198, 58)] {
+            for selected in 0..GAMES.len() {
+                let cards = layout(Rect::new(0, 0, w, h), selected).unwrap().cards;
+                let rest = cards.iter().find(|(i, _)| *i == selected).unwrap().1;
+                // The lifted card plus its shadow.
+                let zone = Rect { y: rest.y - 1, width: rest.width + 1, ..rest };
+                let a = frame(w, h, selected, 400);
+                let mut moved = false;
+                for anim in [550, 700, 1000, 1300] {
+                    let b = frame(w, h, selected, anim);
+                    for (x, y, _) in a.diff(&b) {
+                        moved = true;
+                        assert!(zone.contains((x, y).into()), "{w}x{h} card {selected}: ({x},{y}) changed outside the card");
+                    }
+                }
+                assert!(moved, "{w}x{h} card {selected} is static");
+            }
+        }
     }
 
     #[test]

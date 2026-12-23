@@ -1,3 +1,4 @@
+mod cards;
 mod game_2048;
 mod library;
 mod minesweeper;

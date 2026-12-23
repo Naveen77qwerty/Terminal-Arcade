@@ -28,6 +28,10 @@ pub struct App {
     pub last_drop: Instant,
     /// When the app started; the clock for small screen animations.
     pub started: Instant,
+    /// When the current library card was selected; drives its animation.
+    pub selected_at: Instant,
+    /// Columns the library grid shows at the current terminal width.
+    pub library_cols: usize,
 }
 
 pub const GAMES: [&str; 6] = [
@@ -55,6 +59,8 @@ impl Default for App {
             minesweeper: Minesweeper::default(),
             last_drop: Instant::now(),
             started: Instant::now(),
+            selected_at: Instant::now(),
+            library_cols: 3,
         }
     }
 }

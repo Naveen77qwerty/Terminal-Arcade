@@ -12,15 +12,18 @@ mod welcome;
 use crate::app::{App, Screen};
 use ratatui::{
     Frame,
-    layout::{Alignment, Rect},
+    layout::{Alignment, Rect, Size},
     style::Color,
     text::{Line, Span},
     widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
 use theme::{ACCENT, GOLD, MUTED, TEXT, bold, fg, hints};
 
-/// Key hints for the library until it gets its own.
-const HOME: &[(&str, &str)] = &[("esc", "home"), ("q", "quit")];
+/// How many columns the library grid uses in a terminal of this size. Input
+/// reads it so the arrow keys follow what is on screen.
+pub fn library_columns(size: Size) -> usize {
+    library::columns(size.width.saturating_sub(2))
+}
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
@@ -29,7 +32,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         welcome::render(frame, area);
     } else {
         let (name, status, keys) = match app.screen {
-            Screen::Library => ("LIBRARY", Line::default(), HOME),
+            Screen::Library => ("LIBRARY", library::status(), library::KEYS),
             Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
             Screen::TicTacToe => ("TIC-TAC-TOE", tic_tac_toe::status(&app.tic_tac_toe), tic_tac_toe::KEYS),
             Screen::Pong => ("PONG", pong::status(&app.pong), pong::KEYS),
@@ -39,8 +42,9 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Welcome => unreachable!(),
         };
         let inner = chrome(frame, area, name, status, keys);
+        let anim = app.selected_at.elapsed().as_millis() as u64;
         match app.screen {
-            Screen::Library => library::render(frame, inner, app.selected),
+            Screen::Library => library::render(frame, inner, app.selected, anim),
             Screen::Snake => snake::render(frame, inner, &app.snake, clock),
             Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe, clock),
             Screen::Pong => pong::render(frame, inner, &app.pong),

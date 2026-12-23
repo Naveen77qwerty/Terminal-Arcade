@@ -5,6 +5,13 @@ use super::Level;
 const WIDTH: f32 = 80.0;
 const HEIGHT: f32 = 24.0;
 const PADDLE_HEIGHT: f32 = 4.0;
+/// How far one key press moves a paddle, and how fast it glides there, in
+/// court units a second.
+const PADDLE_STEP: f32 = 2.0;
+const PADDLE_SPEED: f32 = 48.0;
+/// How far a held key can set a paddle's target ahead of it, so the paddle
+/// stops soon after the key is let go.
+const MAX_LEAD: f32 = 2.0 * PADDLE_STEP;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Result {
@@ -26,6 +33,9 @@ pub struct Pong {
     vy: f32,
     pub left_y: f32,
     pub right_y: f32,
+    /// Where the keys have sent each paddle; it glides there.
+    left_target: f32,
+    right_target: f32,
     pub left_score: u8,
     pub right_score: u8,
     pub result: Result,
@@ -43,6 +53,8 @@ impl Default for Pong {
             vy: 11.0,
             left_y: HEIGHT / 2.0,
             right_y: HEIGHT / 2.0,
+            left_target: HEIGHT / 2.0,
+            right_target: HEIGHT / 2.0,
             left_score: 0,
             right_score: 0,
             result: Result::Playing,
@@ -58,15 +70,15 @@ impl Pong {
         *self = Self { cpu: self.cpu, ..Self::default() };
     }
     pub fn handle_key(&mut self, key: KeyCode) {
-        let (up, down) = (-2.0, 2.0);
+        let (up, down) = (-PADDLE_STEP, PADDLE_STEP);
         match (key, self.cpu) {
             // Against the CPU either set of keys moves the player's paddle.
-            (KeyCode::Char('w') | KeyCode::Up, Some((side, _))) => self.nudge(other(side), up),
-            (KeyCode::Char('s') | KeyCode::Down, Some((side, _))) => self.nudge(other(side), down),
-            (KeyCode::Char('w'), None) => self.nudge(Side::Left, up),
-            (KeyCode::Char('s'), None) => self.nudge(Side::Left, down),
-            (KeyCode::Up, None) => self.nudge(Side::Right, up),
-            (KeyCode::Down, None) => self.nudge(Side::Right, down),
+            (KeyCode::Char('w') | KeyCode::Up, Some((side, _))) => self.aim(other(side), up),
+            (KeyCode::Char('s') | KeyCode::Down, Some((side, _))) => self.aim(other(side), down),
+            (KeyCode::Char('w'), None) => self.aim(Side::Left, up),
+            (KeyCode::Char('s'), None) => self.aim(Side::Left, down),
+            (KeyCode::Up, None) => self.aim(Side::Right, up),
+            (KeyCode::Down, None) => self.aim(Side::Right, down),
             (KeyCode::Char(' '), _) => self.paused = !self.paused,
             (KeyCode::Char('r'), _) => self.reset(),
             _ => {}
@@ -81,6 +93,27 @@ impl Pong {
     fn nudge(&mut self, side: Side, dy: f32) {
         let y = self.paddle(side);
         *y = (*y + dy).clamp(PADDLE_HEIGHT / 2.0, HEIGHT - PADDLE_HEIGHT / 2.0);
+    }
+    /// Move a paddle's target by `dy`, keeping it on the court and close to
+    /// the paddle.
+    fn aim(&mut self, side: Side, dy: f32) {
+        let (y, target) = match side {
+            Side::Left => (self.left_y, &mut self.left_target),
+            Side::Right => (self.right_y, &mut self.right_target),
+        };
+        *target = (*target + dy)
+            .clamp(y - MAX_LEAD, y + MAX_LEAD)
+            .clamp(PADDLE_HEIGHT / 2.0, HEIGHT - PADDLE_HEIGHT / 2.0);
+    }
+    /// Glide a player's paddle toward its target. Key presses only set the
+    /// target, so a paddle moves smoothly instead of jumping a step a press.
+    fn glide(&mut self, side: Side, dt: f32) {
+        let target = match side {
+            Side::Left => self.left_target,
+            Side::Right => self.right_target,
+        };
+        let y = *self.paddle(side);
+        self.nudge(side, (target - y).clamp(-PADDLE_SPEED * dt, PADDLE_SPEED * dt));
     }
     /// Move the CPU paddle toward where the ball will arrive, bounces
     /// included, no faster than its level allows. Easy and Normal react once
@@ -115,6 +148,12 @@ impl Pong {
         1.0 + if y > span { 2.0 * span - y } else { y }
     }
     pub fn update(&mut self, dt: f32) {
+        // As before gliding, paddles answer the keys even while paused.
+        for side in [Side::Left, Side::Right] {
+            if self.cpu.is_none_or(|(cpu, _)| cpu != side) {
+                self.glide(side, dt);
+            }
+        }
         if self.paused || self.result != Result::Playing {
             return;
         }
@@ -202,6 +241,7 @@ mod tests {
                     let plane = (p.ball_x + p.vx * DT).min(4.0);
                     let y = p.landing_y(plane) + aim;
                     p.left_y = y.clamp(PADDLE_HEIGHT / 2.0, HEIGHT - PADDLE_HEIGHT / 2.0);
+                    p.left_target = p.left_y;
                 }
                 p.update(DT);
                 if !incoming && p.vx > 0.0 {
@@ -227,9 +267,46 @@ mod tests {
         let mut p = Pong { cpu: Some((Side::Left, Level::Normal)), ..Pong::default() };
         p.handle_key(KeyCode::Char('w'));
         p.handle_key(KeyCode::Up);
-        assert_eq!((p.left_y, p.right_y), (HEIGHT / 2.0, HEIGHT / 2.0 - 4.0));
+        for _ in 0..20 {
+            p.update(0.01);
+        }
+        assert_eq!(p.left_y, HEIGHT / 2.0);
+        assert!((p.right_y - (HEIGHT / 2.0 - 4.0)).abs() < 1e-4, "{}", p.right_y);
         p.handle_key(KeyCode::Char('r'));
         assert_eq!(p.cpu, Some((Side::Left, Level::Normal)), "restart keeps the opponent");
+    }
+
+    #[test]
+    fn paddles_glide_instead_of_jumping() {
+        const FRAME: f32 = 1.0 / 60.0;
+        let mut p = Pong { paused: true, ..Pong::default() };
+        let start = p.right_y;
+        p.handle_key(KeyCode::Down);
+        assert_eq!(p.right_y, start, "a press only sets where the paddle goes");
+        p.update(FRAME);
+        assert!((p.right_y - start - PADDLE_SPEED * FRAME).abs() < 1e-4, "one frame's worth: {}", p.right_y);
+        for _ in 0..30 {
+            p.update(FRAME);
+        }
+        assert!((p.right_y - start - PADDLE_STEP).abs() < 1e-4, "then it settles a step down: {}", p.right_y);
+
+        // A held key repeats about 30 times a second; the paddle moves at its
+        // own pace throughout, and stops soon after the key is let go.
+        let held = p.right_y;
+        for frame in 0..15 {
+            if frame % 2 == 0 {
+                p.handle_key(KeyCode::Up);
+            }
+            let before = p.right_y;
+            p.update(FRAME);
+            assert!((before - p.right_y - PADDLE_SPEED * FRAME).abs() < 1e-4, "steady speed while held");
+        }
+        let released = p.right_y;
+        for _ in 0..60 {
+            p.update(FRAME);
+        }
+        assert!(released - p.right_y <= MAX_LEAD, "coasts at most {MAX_LEAD} after release");
+        assert!(p.right_y < held);
     }
 
     #[test]

@@ -34,6 +34,7 @@ cargo run
 
 - `Arrow keys` or `H/J/K/L`: select a game
 - `Enter`: open the selected game
+- `/`: search the games by name. Type to narrow the list, use the arrow keys to select, and press `Enter` to open. `Esc` stops searching.
 - `Esc` or `Backspace`: return to the welcome screen
 - `Q`: quit
 

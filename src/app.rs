@@ -41,6 +41,8 @@ pub struct App {
     pub library_cols: usize,
     /// The focused row of the new-game panel, while it is open over the library.
     pub setup: Option<usize>,
+    /// The name being searched for in the library, while searching.
+    pub search: Option<String>,
     /// Each game's new-game choices, remembered while the app runs.
     pub picks: [[usize; 2]; 8],
     /// The terminal size, which full-screen boards are measured against.
@@ -78,6 +80,7 @@ impl Default for App {
             selected_at: Instant::now(),
             library_cols: 3,
             setup: None,
+            search: None,
             picks: DEFAULT_PICKS,
             term: Size::new(80, 24),
         }
@@ -85,6 +88,13 @@ impl Default for App {
 }
 
 impl App {
+    /// The games the library shows, in order: those whose name contains the
+    /// search, ignoring case, or every game when not searching.
+    pub fn shown(&self) -> Vec<usize> {
+        let query = self.search.as_deref().unwrap_or("").trim().to_lowercase();
+        (0..GAMES.len()).filter(|&i| GAMES[i].to_lowercase().contains(&query)).collect()
+    }
+
     pub fn update(&mut self) {
         if self.screen == Screen::Tetris && self.last_drop.elapsed() >= Duration::from_millis(650) {
             self.tetris.step();

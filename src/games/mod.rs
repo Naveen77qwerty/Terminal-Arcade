@@ -1,3 +1,6 @@
+// Not in the app yet: its UI comes on another branch.
+#[allow(dead_code)]
+pub mod arrows;
 pub mod chess;
 pub mod game_2048;
 pub mod minesweeper;

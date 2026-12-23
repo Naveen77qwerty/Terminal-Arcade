@@ -25,12 +25,12 @@ use theme::{ACCENT, GOLD, MUTED, TEXT, bold, fg, hints};
 
 pub use minesweeper::full_screen as minesweeper_full_screen;
 pub use snake::full_screen as snake_full_screen;
-pub use tetris::full_screen as tetris_full_screen;
+pub use tetris::full_height as tetris_full_height;
 
 /// How many columns the library grid uses in a terminal of this size. Input
 /// reads it so the arrow keys follow what is on screen.
-pub fn library_columns(size: Size) -> usize {
-    library::columns(size.width.saturating_sub(2))
+pub fn library_columns(size: Size, count: usize) -> usize {
+    library::columns(size.width.saturating_sub(2), count)
 }
 
 pub fn render(frame: &mut Frame, app: &App) {
@@ -41,6 +41,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     } else {
         let (name, status, keys) = match app.screen {
             Screen::Library if app.setup.is_some() => ("NEW GAME", library::status(), options::KEYS),
+            Screen::Library if app.search.is_some() => ("LIBRARY", library::status(), library::SEARCH_KEYS),
             Screen::Library => ("LIBRARY", library::status(), library::KEYS),
             Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
             Screen::TicTacToe => ("TIC-TAC-TOE", tic_tac_toe::status(&app.tic_tac_toe), tic_tac_toe::KEYS),
@@ -56,7 +57,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         let anim = app.selected_at.elapsed().as_millis() as u64;
         match app.screen {
             Screen::Library => {
-                library::render(frame, inner, app.selected, anim);
+                library::render(frame, inner, &app.shown(), app.selected, anim, app.search.as_deref());
                 if let Some(focus) = app.setup {
                     let term = Size::new(area.width, area.height);
                     options::render(frame, inner, app.selected, focus, app.picks[app.selected], term);
@@ -224,11 +225,12 @@ mod tests {
             (1, 1), (3, 2), (10, 5), (20, 8), (30, 10), (40, 12), (40, 14), (60, 20),
             (80, 24), (100, 30), (120, 40), (160, 50), (200, 60), (300, 80),
         ];
-        for mut app in states().into_iter().chain([options()]) {
+        let searching = |query: &str| App { search: Some(query.into()), selected: 3, ..App::default() };
+        for mut app in states().into_iter().chain([options(), searching("t"), searching("zzz")]) {
             for screen in SCREENS {
                 app.screen = screen;
                 for (w, h) in sizes {
-                    app.library_cols = library_columns(Size::new(w, h));
+                    app.library_cols = library_columns(Size::new(w, h), app.shown().len());
                     draw(&app, w, h);
                 }
             }
@@ -254,19 +256,34 @@ mod tests {
     }
 
     #[test]
+    fn every_sand_well_width_fits_80x24() {
+        let mut app = App { screen: Screen::SandTetris, ..App::default() };
+        for pick in 0..4 {
+            let (w, h) = crate::setup::sand_size(pick);
+            app.sand_tetris = crate::games::sand_tetris::SandTetris::new(w, h);
+            assert!(!text(&draw(&app, 80, 24)).contains("too small"), "{w} grains wide");
+        }
+    }
+
+    #[test]
     fn full_screen_boards_fit_their_terminal() {
         for (w, h) in [(40, 14), (80, 24), (120, 40), (200, 60), (301, 81)] {
             let term = Size::new(w, h);
             let mut app = App::default();
             let (sw, sh) = snake_full_screen(term);
             app.snake = Snake::new(sw, sh);
-            let (tw, th) = tetris_full_screen(term);
-            app.tetris = Tetris::new(tw, th);
             let (rows, cols, mines) = minesweeper_full_screen(term);
             app.minesweeper = Minesweeper::new(rows, cols, mines);
-            for screen in [Screen::Snake, Screen::Tetris, Screen::Minesweeper] {
+            for screen in [Screen::Snake, Screen::Minesweeper] {
                 app.screen = screen;
                 assert!(!text(&draw(&app, w, h)).contains("too small"), "{screen:?} at {w}x{h}");
+            }
+            // Every well width fits at full-screen height.
+            app.screen = Screen::Tetris;
+            for width in 0..4 {
+                let (tw, th) = crate::setup::tetris_size([width, 3], term);
+                app.tetris = Tetris::new(tw, th);
+                assert!(!text(&draw(&app, w, h)).contains("too small"), "{tw}x{th} Tetris at {w}x{h}");
             }
         }
     }
@@ -274,7 +291,15 @@ mod tests {
     #[test]
     fn the_new_game_panel_shows_the_choices() {
         let mut app = App { screen: Screen::Library, setup: Some(0), ..App::default() };
-        for (game, expect) in [(0, "Classic · 30×16"), (1, "CPU · you are X"), (2, "CPU level"), (5, "9×9"), (6, "White · you move first")] {
+        for (game, expect) in [
+            (0, "Classic · 30×16"),
+            (1, "CPU · you are X"),
+            (2, "CPU level"),
+            (3, "Classic · 20 rows"),
+            (5, "9×9"),
+            (6, "White · you move first"),
+            (7, "Classic · 10 columns"),
+        ] {
             app.selected = game;
             for (w, h) in [(40, 14), (80, 24)] {
                 let screen = text(&draw(&app, w, h));

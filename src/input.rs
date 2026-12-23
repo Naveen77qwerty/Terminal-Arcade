@@ -19,22 +19,13 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             _ => {}
         },
         Screen::Library if app.setup.is_some() => setup_key(app, key),
+        Screen::Library if app.search.is_some() => search_key(app, key),
         Screen::Library => match key {
             KeyCode::Esc | KeyCode::Backspace => app.screen = Screen::Welcome,
             KeyCode::Char('q' | 'Q') => app.running = false,
-            KeyCode::Left | KeyCode::Char('h') if app.selected > 0 => select(app, app.selected - 1),
-            KeyCode::Right | KeyCode::Char('l') if app.selected + 1 < GAMES.len() => {
-                select(app, app.selected + 1)
-            }
-            KeyCode::Up | KeyCode::Char('k') if app.selected >= app.library_cols => {
-                select(app, app.selected - app.library_cols)
-            }
-            KeyCode::Down | KeyCode::Char('j') if app.selected + app.library_cols < GAMES.len() => {
-                select(app, app.selected + app.library_cols)
-            }
-            KeyCode::Enter if setup::rows(app.selected).is_empty() => start(app),
-            KeyCode::Enter => app.setup = Some(0),
-            _ => {}
+            KeyCode::Char('/') => app.search = Some(String::new()),
+            KeyCode::Enter => open(app),
+            other => navigate(app, other),
         },
         Screen::TicTacToe => match key {
             KeyCode::Esc => app.screen = Screen::Library,
@@ -81,6 +72,72 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
     }
 }
 
+/// Keys while searching the library: typing narrows the games to those whose
+/// name matches, the arrow keys move among them, Enter opens the selected one,
+/// and Esc (or Backspace once the search is empty) stops searching.
+fn search_key(app: &mut App, key: KeyCode) {
+    let Some(query) = app.search.as_mut() else {
+        return;
+    };
+    match key {
+        KeyCode::Esc => app.search = None,
+        KeyCode::Enter => open(app),
+        KeyCode::Backspace if query.is_empty() => app.search = None,
+        KeyCode::Backspace => {
+            query.pop();
+            select_a_match(app);
+        }
+        KeyCode::Char(c) => {
+            query.push(c);
+            select_a_match(app);
+        }
+        KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down => navigate(app, key),
+        _ => {}
+    }
+}
+
+/// If the search hides the selected game, select the first one it shows.
+fn select_a_match(app: &mut App) {
+    let shown = app.shown();
+    if !shown.contains(&app.selected)
+        && let Some(&first) = shown.first()
+    {
+        select(app, first);
+    }
+}
+
+/// Move the library selection among the games shown, as they sit in the grid.
+fn navigate(app: &mut App, key: KeyCode) {
+    let shown = app.shown();
+    let Some(at) = shown.iter().position(|&g| g == app.selected) else {
+        return;
+    };
+    let cols = app.library_cols;
+    let to = match key {
+        KeyCode::Left | KeyCode::Char('h') => at.checked_sub(1),
+        KeyCode::Right | KeyCode::Char('l') => Some(at + 1),
+        KeyCode::Up | KeyCode::Char('k') => at.checked_sub(cols),
+        KeyCode::Down | KeyCode::Char('j') => Some(at + cols),
+        _ => None,
+    };
+    if let Some(&game) = to.and_then(|i| shown.get(i)) {
+        select(app, game);
+    }
+}
+
+/// Open the selected game's new-game panel, or start it if it has no options.
+/// Nothing happens while a search hides it.
+fn open(app: &mut App) {
+    if !app.shown().contains(&app.selected) {
+        return;
+    }
+    if setup::rows(app.selected).is_empty() {
+        start(app);
+    } else {
+        app.setup = Some(0);
+    }
+}
+
 /// Keys while the new-game panel is open: ↑/↓ pick an option, ←/→ change it.
 fn setup_key(app: &mut App, key: KeyCode) {
     let (game, row) = (app.selected, app.setup.unwrap_or(0));
@@ -111,8 +168,10 @@ fn setup_key(app: &mut App, key: KeyCode) {
 }
 
 /// Start the selected game with its chosen options. Full-screen boards are
-/// measured against the terminal now.
+/// measured against the terminal now. Back in the library, every game shows
+/// again.
 fn start(app: &mut App) {
+    app.search = None;
     let picks = app.picks[app.selected];
     app.last_drop = Instant::now();
     match app.selected {
@@ -132,7 +191,7 @@ fn start(app: &mut App) {
             app.screen = Screen::Pong;
         }
         3 => {
-            let (w, h) = setup::tetris_size(picks[0], app.term);
+            let (w, h) = setup::tetris_size(picks, app.term);
             app.tetris = Tetris::new(w, h);
             app.screen = Screen::Tetris;
         }
@@ -151,7 +210,8 @@ fn start(app: &mut App) {
             app.screen = Screen::Chess;
         }
         7 => {
-            app.sand_tetris = SandTetris::default();
+            let (w, h) = setup::sand_size(picks[0]);
+            app.sand_tetris = SandTetris::new(w, h);
             app.screen = Screen::SandTetris;
         }
         _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
@@ -220,6 +280,59 @@ mod tests {
         assert_eq!(app.setup, Some(0), "CPU level is not focusable");
         press(&mut app, &[KeyCode::Enter]);
         assert_eq!((app.screen, app.pong.cpu), (Screen::Pong, None));
+    }
+
+    #[test]
+    fn both_tetris_games_start_at_the_chosen_width() {
+        let mut app = App { screen: Screen::Library, selected: 3, ..App::default() };
+        // Tetris: Classic → Wide, then Classic → Small height.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Down, KeyCode::Left, KeyCode::Enter]);
+        assert_eq!((app.screen, app.tetris.width, app.tetris.height), (Screen::Tetris, 16, 16));
+        // Sand Tetris: Classic → Narrow, six blocks of three grains.
+        app.screen = Screen::Library;
+        app.selected = 7;
+        press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Enter]);
+        assert_eq!((app.screen, app.sand_tetris.width), (Screen::SandTetris, 18));
+    }
+
+    #[test]
+    fn searching_narrows_the_library_by_name() {
+        let mut app = App { screen: Screen::Library, library_cols: 2, ..App::default() };
+        press(&mut app, &[KeyCode::Char('/'), KeyCode::Char('T'), KeyCode::Char('e'), KeyCode::Char('t')]);
+        assert_eq!(app.shown(), [3, 7], "Tetris and Sand Tetris, ignoring case");
+        assert_eq!(app.selected, 3, "the selection moves to the first match");
+        press(&mut app, &[KeyCode::Right]);
+        assert_eq!(app.selected, 7);
+        press(&mut app, &[KeyCode::Right, KeyCode::Down]);
+        assert_eq!(app.selected, 7, "the arrows stay among the matches");
+        // Opening a match and starting it shows every game again afterwards.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Enter]);
+        assert_eq!((app.screen, app.search.as_deref()), (Screen::SandTetris, None));
+    }
+
+    #[test]
+    fn while_searching_letters_type_instead_of_acting() {
+        let mut app = App { screen: Screen::Library, library_cols: 2, ..App::default() };
+        press(&mut app, &[KeyCode::Char('/'), KeyCode::Char('q'), KeyCode::Char('j'), KeyCode::Char('h')]);
+        assert!(app.running, "q did not quit");
+        assert_eq!((app.search.as_deref(), app.selected), (Some("qjh"), 0));
+        assert!(app.shown().is_empty());
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!((app.screen, app.setup), (Screen::Library, None), "nothing to open");
+    }
+
+    #[test]
+    fn esc_or_backspace_stop_searching() {
+        let mut app = App { screen: Screen::Library, ..App::default() };
+        press(&mut app, &[KeyCode::Char('/'), KeyCode::Char('c'), KeyCode::Char('h'), KeyCode::Esc]);
+        assert_eq!((app.screen, app.search.as_deref()), (Screen::Library, None));
+        assert_eq!(app.selected, 6, "chess stays selected");
+        press(&mut app, &[KeyCode::Char('/'), KeyCode::Char('x'), KeyCode::Backspace]);
+        assert_eq!(app.search.as_deref(), Some(""), "the first backspace deletes");
+        press(&mut app, &[KeyCode::Backspace]);
+        assert_eq!((app.screen, app.search.as_deref()), (Screen::Library, None), "the next one stops");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Welcome, "then Esc goes home as usual");
     }
 
     #[test]

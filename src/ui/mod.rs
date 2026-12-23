@@ -37,7 +37,7 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Pong => ("PONG", pong::status(&app.pong), pong::KEYS),
             Screen::Tetris => ("TETRIS", tetris::status(&app.tetris), tetris::KEYS),
             Screen::Game2048 => ("2048", game_2048::status(&app.game_2048), game_2048::KEYS),
-            Screen::Minesweeper => ("MINESWEEPER", Line::default(), BACK),
+            Screen::Minesweeper => ("MINESWEEPER", minesweeper::status(&app.minesweeper), minesweeper::KEYS),
             Screen::Welcome => unreachable!(),
         };
         let inner = chrome(frame, area, name, status, keys);

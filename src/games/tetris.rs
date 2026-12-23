@@ -3,7 +3,7 @@ use crossterm::event::KeyCode;
 /// The classic well size.
 const WIDTH: usize = 10;
 const HEIGHT: usize = 20;
-const SHAPES: [[(i32, i32); 4]; 7] = [
+pub const SHAPES: [[(i32, i32); 4]; 7] = [
     [(0, 1), (1, 1), (2, 1), (3, 1)],
     [(1, 0), (2, 0), (1, 1), (2, 1)],
     [(1, 0), (0, 1), (1, 1), (2, 1)],

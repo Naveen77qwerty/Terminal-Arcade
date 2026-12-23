@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Size;
 
 use crate::setup::DEFAULT_PICKS;
-use crate::games::{game_2048::Game2048, minesweeper::Minesweeper, pong::Pong, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{chess::Chess, game_2048::Game2048, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -15,6 +15,8 @@ pub enum Screen {
     Snake,
     Game2048,
     Minesweeper,
+    Chess,
+    SandTetris,
 }
 
 pub struct App {
@@ -28,6 +30,8 @@ pub struct App {
     pub snake: Snake,
     pub game_2048: Game2048,
     pub minesweeper: Minesweeper,
+    pub chess: Chess,
+    pub sand_tetris: SandTetris,
     pub last_drop: Instant,
     /// When the app started; the clock for small screen animations.
     pub started: Instant,
@@ -38,18 +42,20 @@ pub struct App {
     /// The focused row of the new-game panel, while it is open over the library.
     pub setup: Option<usize>,
     /// Each game's new-game choices, remembered while the app runs.
-    pub picks: [[usize; 2]; 6],
+    pub picks: [[usize; 2]; 8],
     /// The terminal size, which full-screen boards are measured against.
     pub term: Size,
 }
 
-pub const GAMES: [&str; 6] = [
+pub const GAMES: [&str; 8] = [
     "Snake",
     "Tic-Tac-Toe",
     "Pong",
     "Tetris",
     "2048",
     "Minesweeper",
+    "Chess",
+    "Sand Tetris",
 ];
 
 impl Default for App {
@@ -65,6 +71,8 @@ impl Default for App {
             snake: Snake::default(),
             game_2048: Game2048::default(),
             minesweeper: Minesweeper::default(),
+            chess: Chess::default(),
+            sand_tetris: SandTetris::default(),
             last_drop: Instant::now(),
             started: Instant::now(),
             selected_at: Instant::now(),
@@ -93,6 +101,19 @@ impl App {
             && self.last_drop.elapsed() >= Duration::from_millis(450)
         {
             self.tic_tac_toe.cpu_move();
+            self.last_drop = Instant::now();
+        }
+        // As in Tic-Tac-Toe, the CPU waits a moment before its move.
+        if self.screen == Screen::Chess
+            && self.chess.cpu_to_move()
+            && self.last_drop.elapsed() >= Duration::from_millis(400)
+        {
+            self.chess.cpu_move();
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::SandTetris {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
+            self.sand_tetris.update(dt);
             self.last_drop = Instant::now();
         }
         if self.screen == Screen::Snake && self.last_drop.elapsed() >= Duration::from_millis(150) { self.snake.step(); self.last_drop = Instant::now(); }

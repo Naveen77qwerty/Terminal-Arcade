@@ -3,7 +3,7 @@
 
 use ratatui::layout::Size;
 
-use crate::games::{Level, pong::Side};
+use crate::games::{Level, chess::Player, pong::Side};
 use crate::ui;
 
 /// One option on the panel, cycled with ←/→.
@@ -13,7 +13,7 @@ pub struct Row {
 }
 
 const SIZES: &[&str] = &["Small", "Classic", "Large", "Full screen"];
-const ROWS: [&[Row]; 6] = [
+const ROWS: [&[Row]; 8] = [
     &[Row { name: "Board", choices: SIZES }],
     &[
         Row { name: "Opponent", choices: &["CPU · you are X", "CPU · you are O", "Friend"] },
@@ -26,6 +26,11 @@ const ROWS: [&[Row]; 6] = [
     &[Row { name: "Well", choices: SIZES }],
     &[],
     &[Row { name: "Field", choices: &["Beginner", "Intermediate", "Expert", "Full screen"] }],
+    &[
+        Row { name: "You play", choices: &["White · you move first", "Black"] },
+        Row { name: "CPU level", choices: &["Easy", "Normal", "Hard"] },
+    ],
+    &[],
 ];
 
 /// Snake boards, width × height.
@@ -36,8 +41,8 @@ const TETRIS: [(usize, usize); 3] = [(8, 16), (10, 20), (14, 28)];
 const MINEFIELD: [(usize, usize, usize); 3] = [(9, 9, 10), (16, 16, 40), (16, 30, 99)];
 
 /// The choice on each row a game starts with: classic sizes, beginner mines,
-/// and the CPU on Normal.
-pub const DEFAULT_PICKS: [[usize; 2]; 6] = [[1, 0], [0, 1], [0, 1], [1, 0], [0, 0], [0, 0]];
+/// white in chess, and the CPU on Normal.
+pub const DEFAULT_PICKS: [[usize; 2]; 8] = [[1, 0], [0, 1], [0, 1], [1, 0], [0, 0], [0, 0], [0, 1], [0, 0]];
 
 /// The game's options; empty when it starts straight away.
 pub fn rows(game: usize) -> &'static [Row] {
@@ -103,6 +108,12 @@ pub fn pong_cpu(picks: [usize; 2]) -> Option<(Side, Level)> {
     Some((side, level(picks[1])))
 }
 
+/// The side the CPU plays in chess and its level.
+pub fn chess_cpu(picks: [usize; 2]) -> (Player, Level) {
+    let side = if picks[0] == 0 { Player::Black } else { Player::White };
+    (side, level(picks[1]))
+}
+
 fn level(pick: usize) -> Level {
     [Level::Easy, Level::Normal, Level::Hard][pick]
 }
@@ -140,6 +151,8 @@ mod tests {
         assert_eq!(pong_cpu([0, 1]), Some((Side::Right, Level::Normal)));
         assert_eq!(pong_cpu([1, 1]), Some((Side::Left, Level::Normal)));
         assert_eq!(pong_cpu([2, 1]), None);
+        assert_eq!(chess_cpu([0, 2]), (Player::Black, Level::Hard));
+        assert_eq!(chess_cpu([1, 0]), (Player::White, Level::Easy));
         assert!(!active(1, 1, [2, 0]) && active(1, 1, [0, 0]) && active(0, 0, [3, 0]));
     }
 }

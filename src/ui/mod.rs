@@ -1,10 +1,12 @@
 mod cards;
+mod chess;
 mod game_2048;
 mod library;
 mod minesweeper;
 mod options;
 mod pixels;
 mod pong;
+mod sand_tetris;
 mod snake;
 mod tetris;
 mod theme;
@@ -46,6 +48,8 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Tetris => ("TETRIS", tetris::status(&app.tetris), tetris::KEYS),
             Screen::Game2048 => ("2048", game_2048::status(&app.game_2048), game_2048::KEYS),
             Screen::Minesweeper => ("MINESWEEPER", minesweeper::status(&app.minesweeper), minesweeper::KEYS),
+            Screen::Chess => ("CHESS", chess::status(&app.chess), chess::KEYS),
+            Screen::SandTetris => ("SAND TETRIS", sand_tetris::status(&app.sand_tetris), sand_tetris::KEYS),
             Screen::Welcome => unreachable!(),
         };
         let inner = chrome(frame, area, name, status, keys);
@@ -64,6 +68,8 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Tetris => tetris::render(frame, inner, &app.tetris),
             Screen::Game2048 => game_2048::render(frame, inner, &app.game_2048),
             Screen::Minesweeper => minesweeper::render(frame, inner, &app.minesweeper),
+            Screen::Chess => chess::render(frame, inner, &app.chess, clock),
+            Screen::SandTetris => sand_tetris::render(frame, inner, &app.sand_tetris),
             Screen::Welcome => {}
         }
     }
@@ -144,11 +150,18 @@ fn too_small(frame: &mut Frame, area: Rect, need: (u16, u16)) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::{Level, minesweeper::Minesweeper, pong::Side, snake::Snake, tetris::Tetris};
+    use crate::games::{
+        Level,
+        chess::{Outcome, Player},
+        minesweeper::Minesweeper,
+        pong::Side,
+        snake::Snake,
+        tetris::Tetris,
+    };
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
     use std::time::{Duration, Instant};
 
-    const SCREENS: [Screen; 8] = [
+    const SCREENS: [Screen; 10] = [
         Screen::Welcome,
         Screen::Library,
         Screen::Snake,
@@ -157,6 +170,8 @@ mod tests {
         Screen::Tetris,
         Screen::Game2048,
         Screen::Minesweeper,
+        Screen::Chess,
+        Screen::SandTetris,
     ];
 
     fn draw(app: &App, w: u16, h: u16) -> Buffer {
@@ -182,6 +197,8 @@ mod tests {
         ended.game_2048.won = true;
         ended.game_2048.over = true;
         ended.minesweeper.over = true;
+        ended.chess.outcome = Some(Outcome::Checkmate { winner: Player::White });
+        ended.sand_tetris.over = true;
         ended.selected_at = Instant::now().checked_sub(Duration::from_millis(1234)).unwrap();
         vec![fresh, ended]
     }
@@ -194,6 +211,10 @@ mod tests {
         app.minesweeper = Minesweeper::new(16, 30, 99);
         app.tic_tac_toe.cpu = Some(('O', Level::Hard));
         app.pong.cpu = Some((Side::Left, Level::Easy));
+        // Playing black, with the king's pawn picked up.
+        app.chess.cpu = (Player::White, Level::Hard);
+        app.chess.reset();
+        app.chess.handle_key(crossterm::event::KeyCode::Enter);
         app
     }
 
@@ -214,12 +235,15 @@ mod tests {
         }
     }
 
+    /// Sand Tetris is the exception: its well is 40 grains (20 rows) tall,
+    /// as sand needs the height, so it needs 80×24.
     #[test]
     fn every_screen_fits_down_to_40x14() {
         for mut app in states() {
             for screen in SCREENS {
                 app.screen = screen;
-                for (w, h) in [(40, 14), (80, 24)] {
+                let sizes: &[(u16, u16)] = if screen == Screen::SandTetris { &[(80, 24)] } else { &[(40, 14), (80, 24)] };
+                for &(w, h) in sizes {
                     assert!(
                         !text(&draw(&app, w, h)).contains("too small"),
                         "a screen does not fit {w}x{h}"
@@ -250,7 +274,7 @@ mod tests {
     #[test]
     fn the_new_game_panel_shows_the_choices() {
         let mut app = App { screen: Screen::Library, setup: Some(0), ..App::default() };
-        for (game, expect) in [(0, "Classic · 30×16"), (1, "CPU · you are X"), (2, "CPU level"), (5, "9×9")] {
+        for (game, expect) in [(0, "Classic · 30×16"), (1, "CPU · you are X"), (2, "CPU level"), (5, "9×9"), (6, "White · you move first")] {
             app.selected = game;
             for (w, h) in [(40, 14), (80, 24)] {
                 let screen = text(&draw(&app, w, h));

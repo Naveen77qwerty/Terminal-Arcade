@@ -21,13 +21,15 @@ struct Meta {
     color: Color,
 }
 
-const META: [Meta; 6] = [
+const META: [Meta; 8] = [
     Meta { tagline: "Eat, grow longer, never bite your own tail", players: "1P", color: Color::Rgb(120, 230, 110) },
     Meta { tagline: "Three in a row wins. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(255, 130, 120) },
     Meta { tagline: "First to five points. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(250, 210, 90) },
     Meta { tagline: "Fit the falling pieces, clear full lines", players: "1P", color: Color::Rgb(180, 130, 255) },
     Meta { tagline: "Slide the tiles, merge pairs, reach 2048", players: "1P", color: Color::Rgb(245, 160, 80) },
     Meta { tagline: "Read the numbers, flag every mine", players: "1P", color: Color::Rgb(110, 170, 255) },
+    Meta { tagline: "Checkmate the CPU, from Easy to Hard", players: "1P", color: Color::Rgb(220, 224, 240) },
+    Meta { tagline: "Pieces crumble to sand; join a colour wall to wall", players: "1P", color: Color::Rgb(222, 184, 135) },
 ];
 
 const GAP: u16 = 2;
@@ -232,18 +234,18 @@ mod tests {
     }
 
     #[test]
-    fn every_card_shows_at_80x24() {
-        let buf = frame(78, 22, 0, 500);
-        let text: String = buf.content().iter().map(|c| c.symbol()).collect();
-        for name in GAMES {
-            assert!(text.contains(&name.to_uppercase()), "{name} missing");
+    fn every_card_shows_at_80x24_on_its_page() {
+        for (i, name) in GAMES.iter().enumerate() {
+            let buf = frame(78, 22, i, 500);
+            let text: String = buf.content().iter().map(|c| c.symbol()).collect();
+            assert!(text.contains(&format!("▸ {}", name.to_uppercase())), "{name} missing");
         }
     }
 
     #[test]
     fn short_terminals_page_to_the_selected_card() {
         let Grid { cards, page, pages } = layout(Rect::new(0, 0, 78, 12), 5).unwrap();
-        assert_eq!((page, pages), (1, 2));
+        assert_eq!((page, pages), (1, 3));
         assert!(cards.iter().any(|(i, _)| *i == 5));
     }
 

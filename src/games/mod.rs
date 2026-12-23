@@ -4,3 +4,11 @@ pub mod pong;
 pub mod snake;
 pub mod tetris;
 pub mod tic_tac_toe;
+
+/// How hard a CPU opponent plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Easy,
+    Normal,
+    Hard,
+}

@@ -1,48 +1,75 @@
-mod library;
+mod cards;
 mod game_2048;
+mod library;
 mod minesweeper;
+mod options;
+mod pixels;
 mod pong;
 mod snake;
 mod tetris;
+mod theme;
 mod tic_tac_toe;
 mod welcome;
 
-use crate::app::{ACCENT, App, Screen};
+use crate::app::{App, Screen};
 use ratatui::{
     Frame,
-    layout::Rect,
-    style::Style,
-    widgets::{Block, Borders, Clear, Paragraph},
+    layout::{Alignment, Rect, Size},
+    style::Color,
+    text::{Line, Span},
+    widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
+use theme::{ACCENT, GOLD, MUTED, TEXT, bold, fg, hints};
+
+pub use minesweeper::full_screen as minesweeper_full_screen;
+pub use snake::full_screen as snake_full_screen;
+pub use tetris::full_screen as tetris_full_screen;
+
+/// How many columns the library grid uses in a terminal of this size. Input
+/// reads it so the arrow keys follow what is on screen.
+pub fn library_columns(size: Size) -> usize {
+    library::columns(size.width.saturating_sub(2))
+}
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
-    if app.screen != Screen::Welcome {
-        frame.render_widget(
-            Block::default()
-                .borders(Borders::ALL)
-                .border_type(ratatui::widgets::BorderType::Rounded)
-                .border_style(Style::default().fg(ACCENT)),
-            area,
-        );
-    }
-    let inner = if app.screen == Screen::Welcome { area } else { Rect {
-        x: area.x.saturating_add(1), y: area.y.saturating_add(1),
-        width: area.width.saturating_sub(2), height: area.height.saturating_sub(2),
-    }};
-    match app.screen {
-        Screen::Welcome => welcome::render(frame, inner),
-        Screen::Library => library::render(frame, inner, app.selected),
-        Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe),
-        Screen::Tetris => tetris::render(frame, inner, &app.tetris),
-        Screen::Pong => pong::render(frame, inner, &app.pong),
-        Screen::Snake => snake::render(frame, inner, &app.snake),
-        Screen::Game2048 => game_2048::render(frame, inner, &app.game_2048),
-        Screen::Minesweeper => minesweeper::render(frame, inner, &app.minesweeper),
+    let clock = app.started.elapsed().as_millis() as u64;
+    if app.screen == Screen::Welcome {
+        welcome::render(frame, area, clock);
+    } else {
+        let (name, status, keys) = match app.screen {
+            Screen::Library if app.setup.is_some() => ("NEW GAME", library::status(), options::KEYS),
+            Screen::Library => ("LIBRARY", library::status(), library::KEYS),
+            Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
+            Screen::TicTacToe => ("TIC-TAC-TOE", tic_tac_toe::status(&app.tic_tac_toe), tic_tac_toe::KEYS),
+            Screen::Pong => ("PONG", pong::status(&app.pong), pong::keys(&app.pong)),
+            Screen::Tetris => ("TETRIS", tetris::status(&app.tetris), tetris::KEYS),
+            Screen::Game2048 => ("2048", game_2048::status(&app.game_2048), game_2048::KEYS),
+            Screen::Minesweeper => ("MINESWEEPER", minesweeper::status(&app.minesweeper), minesweeper::KEYS),
+            Screen::Welcome => unreachable!(),
+        };
+        let inner = chrome(frame, area, name, status, keys);
+        let anim = app.selected_at.elapsed().as_millis() as u64;
+        match app.screen {
+            Screen::Library => {
+                library::render(frame, inner, app.selected, anim);
+                if let Some(focus) = app.setup {
+                    let term = Size::new(area.width, area.height);
+                    options::render(frame, inner, app.selected, focus, app.picks[app.selected], term);
+                }
+            }
+            Screen::Snake => snake::render(frame, inner, &app.snake, clock),
+            Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe, clock),
+            Screen::Pong => pong::render(frame, inner, &app.pong),
+            Screen::Tetris => tetris::render(frame, inner, &app.tetris),
+            Screen::Game2048 => game_2048::render(frame, inner, &app.game_2048),
+            Screen::Minesweeper => minesweeper::render(frame, inner, &app.minesweeper),
+            Screen::Welcome => {}
+        }
     }
     if let Some(msg) = &app.message {
         let w = area.width.min(42);
-        let h = 5;
+        let h = 5.min(area.height);
         let r = Rect {
             x: area.x + area.width.saturating_sub(w) / 2,
             y: area.y + area.height.saturating_sub(h) / 2,
@@ -52,13 +79,190 @@ pub fn render(frame: &mut Frame, app: &App) {
         frame.render_widget(Clear, r);
         frame.render_widget(
             Paragraph::new(format!("{msg}\n\nPress any key")).block(
-                Block::default()
+                Block::bordered()
                     .title(" Notice ")
-                    .borders(Borders::ALL)
-                    .border_type(ratatui::widgets::BorderType::Rounded)
-                    .border_style(Style::default().fg(ACCENT)),
+                    .border_type(BorderType::Rounded)
+                    .border_style(fg(ACCENT)),
             ),
             r,
         );
+    }
+}
+
+/// The shared frame: app and screen name top-left, stats top-right, key hints
+/// along the bottom edge (btop-style). Returns the area inside it.
+fn chrome(frame: &mut Frame, area: Rect, name: &str, status: Line<'static>, keys: &[(&str, &str)]) -> Rect {
+    let mut title = vec![Span::raw(" ")];
+    if area.width >= 56 {
+        title.push(Span::styled("TERMINAL ARCADE", bold(ACCENT)));
+        title.push(Span::styled(" › ", fg(MUTED)));
+    }
+    title.push(Span::styled(name.to_string(), bold(TEXT)));
+    title.push(Span::raw(" "));
+    let title = Line::from(title);
+    let fits_status = title.width() + status.width() + 4 <= area.width as usize;
+    let mut block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(fg(ACCENT))
+        .title_top(title)
+        .title_bottom(hints(keys, area.width.saturating_sub(4) as usize).centered());
+    if fits_status {
+        block = block.title_top(status.right_aligned());
+    }
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
+}
+
+/// A rounded panel around a board, with an optional state caption set into its
+/// bottom edge so it never covers the board.
+fn board_block(color: Color, caption: Option<Line<'static>>) -> Block<'static> {
+    let block = Block::bordered().border_type(BorderType::Rounded).border_style(fg(color));
+    match caption {
+        Some(c) => block.title_bottom(c.centered()),
+        None => block,
+    }
+}
+
+/// Shown instead of a screen that cannot fit. `need` is the inner size required.
+fn too_small(frame: &mut Frame, area: Rect, need: (u16, u16)) {
+    let lines = vec![
+        Line::from(Span::styled("Terminal too small", bold(GOLD))),
+        Line::from(Span::styled(
+            format!("make it at least {}×{}", need.0 + 2, need.1 + 2),
+            fg(MUTED),
+        )),
+    ];
+    let top = area.height.saturating_sub(2) / 2;
+    let r = Rect { y: area.y + top, height: area.height - top, ..area };
+    frame.render_widget(
+        Paragraph::new(lines).alignment(Alignment::Center).wrap(Wrap { trim: true }),
+        r,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::games::{Level, minesweeper::Minesweeper, pong::Side, snake::Snake, tetris::Tetris};
+    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
+    use std::time::{Duration, Instant};
+
+    const SCREENS: [Screen; 8] = [
+        Screen::Welcome,
+        Screen::Library,
+        Screen::Snake,
+        Screen::TicTacToe,
+        Screen::Pong,
+        Screen::Tetris,
+        Screen::Game2048,
+        Screen::Minesweeper,
+    ];
+
+    fn draw(app: &App, w: u16, h: u16) -> Buffer {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        t.backend().buffer().clone()
+    }
+
+    fn text(buf: &Buffer) -> String {
+        buf.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    /// A fresh app, and one with every game in an end or paused state.
+    fn states() -> Vec<App> {
+        let fresh = App::default();
+        let mut ended = App { selected: 5, ..App::default() };
+        ended.snake.over = true;
+        ended.tetris.over = true;
+        ended.pong.paused = true;
+        ended.tic_tac_toe.board = ['X', 'X', 'X', 'O', 'O', ' ', ' ', ' ', ' '];
+        ended.tic_tac_toe.outcome = Some('X');
+        ended.game_2048.board = [[2048, 1024, 512, 256], [128, 64, 32, 16], [8, 4, 2, 16384], [0; 4]];
+        ended.game_2048.won = true;
+        ended.game_2048.over = true;
+        ended.minesweeper.over = true;
+        ended.selected_at = Instant::now().checked_sub(Duration::from_millis(1234)).unwrap();
+        vec![fresh, ended]
+    }
+
+    /// Large boards, CPU opponents, and the new-game panel open.
+    fn options() -> App {
+        let mut app = App { selected: 1, setup: Some(1), ..App::default() };
+        app.snake = Snake::new(44, 22);
+        app.tetris = Tetris::new(14, 28);
+        app.minesweeper = Minesweeper::new(16, 30, 99);
+        app.tic_tac_toe.cpu = Some(('O', Level::Hard));
+        app.pong.cpu = Some((Side::Left, Level::Easy));
+        app
+    }
+
+    #[test]
+    fn every_screen_renders_at_every_size() {
+        let sizes = [
+            (1, 1), (3, 2), (10, 5), (20, 8), (30, 10), (40, 12), (40, 14), (60, 20),
+            (80, 24), (100, 30), (120, 40), (160, 50), (200, 60), (300, 80),
+        ];
+        for mut app in states().into_iter().chain([options()]) {
+            for screen in SCREENS {
+                app.screen = screen;
+                for (w, h) in sizes {
+                    app.library_cols = library_columns(Size::new(w, h));
+                    draw(&app, w, h);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_screen_fits_down_to_40x14() {
+        for mut app in states() {
+            for screen in SCREENS {
+                app.screen = screen;
+                for (w, h) in [(40, 14), (80, 24)] {
+                    assert!(
+                        !text(&draw(&app, w, h)).contains("too small"),
+                        "a screen does not fit {w}x{h}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn full_screen_boards_fit_their_terminal() {
+        for (w, h) in [(40, 14), (80, 24), (120, 40), (200, 60), (301, 81)] {
+            let term = Size::new(w, h);
+            let mut app = App::default();
+            let (sw, sh) = snake_full_screen(term);
+            app.snake = Snake::new(sw, sh);
+            let (tw, th) = tetris_full_screen(term);
+            app.tetris = Tetris::new(tw, th);
+            let (rows, cols, mines) = minesweeper_full_screen(term);
+            app.minesweeper = Minesweeper::new(rows, cols, mines);
+            for screen in [Screen::Snake, Screen::Tetris, Screen::Minesweeper] {
+                app.screen = screen;
+                assert!(!text(&draw(&app, w, h)).contains("too small"), "{screen:?} at {w}x{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_new_game_panel_shows_the_choices() {
+        let mut app = App { screen: Screen::Library, setup: Some(0), ..App::default() };
+        for (game, expect) in [(0, "Classic · 30×16"), (1, "CPU · you are X"), (2, "CPU level"), (5, "9×9")] {
+            app.selected = game;
+            for (w, h) in [(40, 14), (80, 24)] {
+                let screen = text(&draw(&app, w, h));
+                assert!(screen.contains("NEW GAME"), "chrome names the panel at {w}x{h}");
+                assert!(screen.contains(expect), "{expect:?} missing for game {game} at {w}x{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn tiny_terminals_ask_to_be_resized() {
+        let app = App { screen: Screen::Tetris, ..App::default() };
+        assert!(text(&draw(&app, 12, 10)).contains("too small"));
     }
 }

@@ -42,7 +42,6 @@ pub const GAMES: [&str; 6] = [
     "2048",
     "Minesweeper",
 ];
-pub const ACCENT: ratatui::style::Color = ratatui::style::Color::Rgb(80, 220, 180);
 
 impl Default for App {
     fn default() -> Self {

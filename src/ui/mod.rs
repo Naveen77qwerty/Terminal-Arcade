@@ -30,7 +30,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
     let clock = app.started.elapsed().as_millis() as u64;
     if app.screen == Screen::Welcome {
-        welcome::render(frame, area);
+        welcome::render(frame, area, clock);
     } else {
         let (name, status, keys) = match app.screen {
             Screen::Library => ("LIBRARY", library::status(), library::KEYS),

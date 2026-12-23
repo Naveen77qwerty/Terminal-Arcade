@@ -1,6 +1,11 @@
 use super::theme::{ACCENT, CORAL, INK, WHITE, bold, caption, center, fill, put, stats};
-use crate::games::minesweeper::{MINES, Minesweeper, SIZE};
-use ratatui::{Frame, layout::Rect, style::Color, text::Line};
+use crate::games::minesweeper::Minesweeper;
+use ratatui::{
+    Frame,
+    layout::{Rect, Size},
+    style::Color,
+    text::Line,
+};
 
 pub const KEYS: &[(&str, &str)] = &[
     ("←↑↓→", "move"),
@@ -31,16 +36,24 @@ const EDGE: Color = Color::Rgb(90, 120, 190);
 const SIZES: [(u16, u16); 5] = [(8, 4), (6, 3), (4, 2), (3, 1), (2, 1)];
 
 pub fn status(g: &Minesweeper) -> Line<'static> {
-    stats(&[("MINES", MINES.to_string()), ("FLAGS", g.flags().to_string())])
+    stats(&[("MINES", g.mines.to_string()), ("FLAGS", g.flags().to_string())])
+}
+
+/// The field (rows, columns, mines) that fills a terminal of this size with
+/// 3×1 squares, at about one mine in six, and never smaller than beginner.
+pub fn full_screen(term: Size) -> (usize, usize, usize) {
+    let rows = usize::from(term.height.saturating_sub(4)).max(9);
+    let cols = usize::from(term.width.saturating_sub(4) / 3).max(9);
+    (rows, cols, rows * cols * 16 / 100)
 }
 
 /// Covered squares are raised slate tiles in a checker, opened squares are dark
 /// with coloured numbers, and the cursor is a mint tile.
 pub fn render(frame: &mut Frame, area: Rect, g: &Minesweeper) {
-    let n = SIZE as u16;
-    let found = SIZES.iter().find_map(|&(cw, ch)| center(area, n * cw + 2, n * ch + 2).map(|r| (r, cw, ch)));
+    let (cols, rows) = (g.cols as u16, g.rows as u16);
+    let found = SIZES.iter().find_map(|&(cw, ch)| center(area, cols * cw + 2, rows * ch + 2).map(|r| (r, cw, ch)));
     let Some((board, cw, ch)) = found else {
-        return super::too_small(frame, area, (n * 2 + 2, n + 2));
+        return super::too_small(frame, area, (cols * 2 + 2, rows + 2));
     };
     let caption = if g.over {
         Some(caption("BOOM", "r restart", CORAL))

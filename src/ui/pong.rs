@@ -1,11 +1,11 @@
 use super::{
     pixels::{Canvas, number_width},
-    theme::{CORAL, FAINT, GOLD, caption, stats},
+    theme::{CORAL, FAINT, GOLD, caption, mix, stats},
 };
-use crate::games::pong::{Pong, Result};
+use crate::games::pong::{Pong, Result, Side};
 use ratatui::{Frame, layout::Rect, style::Color, text::Line};
 
-pub const KEYS: &[(&str, &str)] = &[
+const KEYS: &[(&str, &str)] = &[
     ("w/s", "left"),
     ("↑/↓", "right"),
     ("space", "pause"),
@@ -13,22 +13,45 @@ pub const KEYS: &[(&str, &str)] = &[
     ("esc", "library"),
     ("q", "quit"),
 ];
+const KEYS_VS_CPU: &[(&str, &str)] = &[
+    ("w/s or ↑/↓", "move"),
+    ("space", "pause"),
+    ("r", "restart"),
+    ("esc", "library"),
+    ("q", "quit"),
+];
+
+pub fn keys(g: &Pong) -> &'static [(&'static str, &'static str)] {
+    if g.cpu.is_some() { KEYS_VS_CPU } else { KEYS }
+}
 
 const BALL: Color = Color::Rgb(250, 215, 90);
 const PADDLE: Color = Color::Rgb(235, 238, 250);
 const NET: Color = Color::Rgb(66, 68, 88);
 const SCORE: Color = Color::Rgb(70, 74, 98);
+/// The CPU's paddle is tinted so the player can tell which one is theirs.
+const CPU_PADDLE: Color = Color::Rgb(255, 160, 150);
 /// The game's own coordinate space.
 const GAME_W: f32 = 80.0;
 const GAME_H: f32 = 24.0;
 const MIN: (u16, u16) = (32, 12);
 
 pub fn status(g: &Pong) -> Line<'static> {
+    let [left, right] = names(g);
     stats(&[
-        ("LEFT", g.left_score.to_string()),
-        ("RIGHT", g.right_score.to_string()),
+        (left, g.left_score.to_string()),
+        (right, g.right_score.to_string()),
         ("FIRST TO", "5".into()),
     ])
+}
+
+/// What to call the left and right players.
+fn names(g: &Pong) -> [&'static str; 2] {
+    match g.cpu {
+        None => ["LEFT", "RIGHT"],
+        Some((Side::Left, _)) => ["CPU", "YOU"],
+        Some((Side::Right, _)) => ["YOU", "CPU"],
+    }
 }
 
 /// The court fills the screen. Paddles and ball are drawn in half-block pixels
@@ -37,11 +60,18 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Pong) {
     if area.width < MIN.0 || area.height < MIN.1 {
         return super::too_small(frame, area, MIN);
     }
-    let caption = match g.result {
-        Result::Playing if g.paused => Some(caption("PAUSED", "space resume", GOLD)),
+    let winner = match g.result {
         Result::Playing => None,
-        Result::LeftWon => Some(caption("LEFT PLAYER WINS", "r rematch", GOLD)),
-        Result::RightWon => Some(caption("RIGHT PLAYER WINS", "r rematch", CORAL)),
+        Result::LeftWon => Some(Side::Left),
+        Result::RightWon => Some(Side::Right),
+    };
+    let caption = match (winner, g.cpu) {
+        (None, _) if g.paused => Some(caption("PAUSED", "space resume", GOLD)),
+        (None, _) => None,
+        (Some(w), Some((cpu, _))) if w == cpu => Some(caption("CPU WINS", "r rematch", CORAL)),
+        (Some(_), Some(_)) => Some(caption("YOU WIN", "r rematch", GOLD)),
+        (Some(Side::Left), None) => Some(caption("LEFT PLAYER WINS", "r rematch", GOLD)),
+        (Some(Side::Right), None) => Some(caption("RIGHT PLAYER WINS", "r rematch", CORAL)),
     };
     let block = super::board_block(FAINT, caption);
     let inner = block.inner(area);
@@ -58,10 +88,11 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Pong) {
     cv.number(cv.w / 2 - 3 * scale - number_width(l, scale), 2 * scale, l, scale, SCORE);
     cv.number(cv.w / 2 + 3 * scale + 1, 2 * scale, r, scale, SCORE);
     // Paddles sit just behind the x where the game bounces the ball (4 and 76).
-    for (x, y) in [(3.0, g.left_y), (77.0, g.right_y)] {
+    for (side, x, y) in [(Side::Left, 3.0, g.left_y), (Side::Right, 77.0, g.right_y)] {
         let top = sy(y - 2.0).round() as i32;
         let bottom = sy(y + 2.0).round() as i32;
-        cv.rect(sx(x), top, 1, bottom - top, PADDLE);
+        let color = if g.cpu.is_some_and(|(cpu, _)| cpu == side) { mix(PADDLE, CPU_PADDLE, 0.8) } else { PADDLE };
+        cv.rect(sx(x), top, 1, bottom - top, color);
     }
     let size = (cv.h / 30).max(1);
     cv.rect(sx(g.ball_x), sy(g.ball_y) as i32 - size / 2, size, size, BALL);

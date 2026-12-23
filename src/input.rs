@@ -1,4 +1,8 @@
+use std::time::Instant;
+
 use crate::app::{App, GAMES, Screen};
+use crate::games::{minesweeper::Minesweeper, snake::Snake, tetris::Tetris};
+use crate::setup;
 use crossterm::event::KeyCode;
 
 pub fn handle_key(app: &mut App, key: KeyCode) {
@@ -14,6 +18,7 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Char('q' | 'Q') | KeyCode::Esc => app.running = false,
             _ => {}
         },
+        Screen::Library if app.setup.is_some() => setup_key(app, key),
         Screen::Library => match key {
             KeyCode::Esc | KeyCode::Backspace => app.screen = Screen::Welcome,
             KeyCode::Char('q' | 'Q') => app.running = false,
@@ -27,29 +32,21 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Down | KeyCode::Char('j') if app.selected + app.library_cols < GAMES.len() => {
                 select(app, app.selected + app.library_cols)
             }
-            KeyCode::Enter if app.selected == 1 => {
-                app.tic_tac_toe.reset();
-                app.screen = Screen::TicTacToe
-            }
-            KeyCode::Enter if app.selected == 3 => {
-                app.tetris.reset();
-                app.screen = Screen::Tetris
-            }
-            KeyCode::Enter if app.selected == 2 => {
-                app.pong.reset();
-                app.last_drop = std::time::Instant::now();
-                app.screen = Screen::Pong;
-            }
-            KeyCode::Enter if app.selected == 4 => { app.game_2048.reset(); app.screen = Screen::Game2048; }
-            KeyCode::Enter if app.selected == 0 => { app.snake.reset(); app.last_drop = std::time::Instant::now(); app.screen = Screen::Snake; }
-            KeyCode::Enter if app.selected == 5 => { app.minesweeper.reset(); app.screen = Screen::Minesweeper; }
-            KeyCode::Enter => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
+            KeyCode::Enter if setup::rows(app.selected).is_empty() => start(app),
+            KeyCode::Enter => app.setup = Some(0),
             _ => {}
         },
         Screen::TicTacToe => match key {
             KeyCode::Esc => app.screen = Screen::Library,
             KeyCode::Char('q' | 'Q') => app.running = false,
-            other => app.tic_tac_toe.handle_key(other),
+            other => {
+                let before = app.tic_tac_toe.board;
+                app.tic_tac_toe.handle_key(other);
+                if app.tic_tac_toe.board != before {
+                    // The CPU's thinking time counts from the latest move.
+                    app.last_drop = Instant::now();
+                }
+            }
         },
         Screen::Tetris => match key {
             KeyCode::Esc => app.screen = Screen::Library,
@@ -64,6 +61,74 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
         Screen::Game2048 => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, KeyCode::Char('r') => app.game_2048.reset(), other => app.game_2048.move_dir(other) },
         Screen::Minesweeper => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.minesweeper.handle_key(other) },
         Screen::Snake => match key { KeyCode::Esc => app.screen = Screen::Library, KeyCode::Char('q' | 'Q') => app.running = false, other => app.snake.handle_key(other) },
+    }
+}
+
+/// Keys while the new-game panel is open: ↑/↓ pick an option, ←/→ change it.
+fn setup_key(app: &mut App, key: KeyCode) {
+    let (game, row) = (app.selected, app.setup.unwrap_or(0));
+    let rows = setup::rows(game);
+    let picks = app.picks[game];
+    let n = rows[row].choices.len();
+    match key {
+        KeyCode::Esc | KeyCode::Backspace => app.setup = None,
+        KeyCode::Char('q' | 'Q') => app.running = false,
+        KeyCode::Enter | KeyCode::Char(' ') => {
+            app.setup = None;
+            start(app);
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            if let Some(r) = (0..row).rev().find(|&r| setup::active(game, r, picks)) {
+                app.setup = Some(r);
+            }
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if let Some(r) = (row + 1..rows.len()).find(|&r| setup::active(game, r, picks)) {
+                app.setup = Some(r);
+            }
+        }
+        KeyCode::Left | KeyCode::Char('h') => app.picks[game][row] = (picks[row] + n - 1) % n,
+        KeyCode::Right | KeyCode::Char('l') => app.picks[game][row] = (picks[row] + 1) % n,
+        _ => {}
+    }
+}
+
+/// Start the selected game with its chosen options. Full-screen boards are
+/// measured against the terminal now.
+fn start(app: &mut App) {
+    let picks = app.picks[app.selected];
+    app.last_drop = Instant::now();
+    match app.selected {
+        0 => {
+            let (w, h) = setup::snake_size(picks[0], app.term);
+            app.snake = Snake::new(w, h);
+            app.screen = Screen::Snake;
+        }
+        1 => {
+            app.tic_tac_toe.reset();
+            app.tic_tac_toe.cpu = setup::tic_tac_toe_cpu(picks);
+            app.screen = Screen::TicTacToe;
+        }
+        2 => {
+            app.pong.cpu = setup::pong_cpu(picks);
+            app.pong.reset();
+            app.screen = Screen::Pong;
+        }
+        3 => {
+            let (w, h) = setup::tetris_size(picks[0], app.term);
+            app.tetris = Tetris::new(w, h);
+            app.screen = Screen::Tetris;
+        }
+        4 => {
+            app.game_2048.reset();
+            app.screen = Screen::Game2048;
+        }
+        5 => {
+            let (rows, cols, mines) = setup::minefield(picks[0], app.term);
+            app.minesweeper = Minesweeper::new(rows, cols, mines);
+            app.screen = Screen::Minesweeper;
+        }
+        _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
     }
 }
 
@@ -90,5 +155,51 @@ mod tests {
         assert_eq!(app.selected, 5);
         handle_key(&mut app, KeyCode::Left);
         assert_eq!(app.selected, 4);
+    }
+
+    fn press(app: &mut App, keys: &[KeyCode]) {
+        for &key in keys {
+            handle_key(app, key);
+        }
+    }
+
+    #[test]
+    fn the_panel_starts_games_with_the_chosen_options() {
+        let mut app = App { screen: Screen::Library, term: ratatui::layout::Size::new(100, 30), ..App::default() };
+        // Snake: Classic → Small.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Enter]);
+        assert_eq!(app.screen, Screen::Snake);
+        assert_eq!((app.snake.width, app.snake.height), (16, 10));
+        // Minesweeper, full screen.
+        app.screen = Screen::Library;
+        app.selected = 5;
+        press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Enter]);
+        assert_eq!((app.minesweeper.rows, app.minesweeper.cols), (26, 32));
+        // Tic-Tac-Toe: play O against an unbeatable CPU.
+        app.screen = Screen::Library;
+        app.selected = 1;
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Down, KeyCode::Right, KeyCode::Enter]);
+        assert_eq!(app.tic_tac_toe.cpu, Some(('X', crate::games::Level::Hard)));
+        // The choices are remembered; Esc closes the panel without starting.
+        app.screen = Screen::Library;
+        press(&mut app, &[KeyCode::Enter, KeyCode::Esc]);
+        assert_eq!((app.screen, app.setup, app.picks[1]), (Screen::Library, None, [1, 2]));
+    }
+
+    #[test]
+    fn the_level_row_is_skipped_against_a_friend() {
+        let mut app = App { screen: Screen::Library, selected: 2, ..App::default() };
+        press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Down]);
+        assert_eq!(app.picks[2][0], 2, "Friend");
+        assert_eq!(app.setup, Some(0), "CPU level is not focusable");
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!((app.screen, app.pong.cpu), (Screen::Pong, None));
+    }
+
+    #[test]
+    fn games_without_options_start_at_once() {
+        let mut app = App { screen: Screen::Library, selected: 4, ..App::default() };
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!(app.screen, Screen::Game2048);
     }
 }

@@ -23,8 +23,8 @@ struct Meta {
 
 const META: [Meta; 6] = [
     Meta { tagline: "Eat, grow longer, never bite your own tail", players: "1P", color: Color::Rgb(120, 230, 110) },
-    Meta { tagline: "Three in a row wins. Two players, one keyboard", players: "2P", color: Color::Rgb(255, 130, 120) },
-    Meta { tagline: "Paddles up, first to five points wins", players: "2P", color: Color::Rgb(250, 210, 90) },
+    Meta { tagline: "Three in a row wins. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(255, 130, 120) },
+    Meta { tagline: "First to five points. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(250, 210, 90) },
     Meta { tagline: "Fit the falling pieces, clear full lines", players: "1P", color: Color::Rgb(180, 130, 255) },
     Meta { tagline: "Slide the tiles, merge pairs, reach 2048", players: "1P", color: Color::Rgb(245, 160, 80) },
     Meta { tagline: "Read the numbers, flag every mine", players: "1P", color: Color::Rgb(110, 170, 255) },
@@ -41,6 +41,11 @@ const DETAILS_H: u16 = 2;
 /// Time for a newly selected card to ease up to full colour, and the moment it lifts.
 const EASE_MS: f32 = 220.0;
 const LIFT_MS: u64 = 60;
+
+/// The game's theme colour.
+pub fn color(game: usize) -> Color {
+    META[game].color
+}
 
 pub fn status() -> Line<'static> {
     stats(&[("GAMES", GAMES.len().to_string())])
@@ -136,7 +141,7 @@ fn card(buf: &mut Buffer, rect: Rect, i: usize, k: f32, t: u64) {
 
 /// A drop shadow one cell right and down: a full-block column on the right and
 /// a top-half row underneath, which are about equally thick on screen.
-fn shadow(buf: &mut Buffer, clip: Rect, r: Rect) {
+pub fn shadow(buf: &mut Buffer, clip: Rect, r: Rect) {
     for y in r.y + 1..r.bottom() {
         put(buf, clip, r.right(), y, "█", fg(SHADOW));
     }
@@ -151,7 +156,14 @@ fn details(buf: &mut Buffer, area: Rect, selected: usize, page: usize, pages: us
     let name = Span::styled(GAMES[selected].to_uppercase(), bold(meta.color));
     let tagline = Span::styled(format!("  {}", meta.tagline), fg(TEXT));
     let players = Span::styled(
-        format!("  ·  {}", if meta.players == "1P" { "1 player" } else { "2 players" }),
+        format!(
+            "  ·  {}",
+            match meta.players {
+                "1P" => "1 player",
+                "2P" => "2 players",
+                _ => "1 or 2 players",
+            }
+        ),
         fg(MUTED),
     );
     let paging = Span::styled(

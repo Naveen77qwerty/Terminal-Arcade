@@ -1,6 +1,7 @@
 mod app;
 mod games;
 mod input;
+mod setup;
 mod ui;
 
 use std::{error::Error, io, time::Duration};
@@ -29,7 +30,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> {
     let mut app = App::default();
     while app.running {
-        app.library_cols = ui::library_columns(terminal.size()?);
+        app.term = terminal.size()?;
+        app.library_cols = ui::library_columns(app.term);
         terminal.draw(|frame| ui::render(frame, &app))?;
         if event::poll(Duration::from_millis(33))?
             && let Event::Key(key) = event::read()?

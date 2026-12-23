@@ -2,8 +2,13 @@ use super::{
     pixels::{fit_grid, grid, grid_size},
     theme::{CORAL, GOLD, WHITE, caption, mix, pulse, stats},
 };
-use crate::games::snake::{HEIGHT, Snake, WIDTH};
-use ratatui::{Frame, layout::Rect, style::Color, text::Line};
+use crate::games::snake::Snake;
+use ratatui::{
+    Frame,
+    layout::{Rect, Size},
+    style::Color,
+    text::Line,
+};
 
 pub const KEYS: &[(&str, &str)] = &[
     ("←↑↓→/wasd", "steer"),
@@ -25,10 +30,19 @@ pub fn status(g: &Snake) -> Line<'static> {
     stats(&[("SCORE", g.score.to_string()), ("LENGTH", g.body.len().to_string())])
 }
 
+/// The biggest board that fills a terminal of this size with square cells
+/// (2×2 pixels each), and never smaller than the small board.
+pub fn full_screen(term: Size) -> (i16, i16) {
+    let w = term.width.saturating_sub(4) / 2;
+    let h = term.height.saturating_sub(4);
+    (w.max(16) as i16, h.max(10) as i16)
+}
+
 /// The field scales to the terminal (1 to 4 half-block pixels per cell) on a
 /// checkerboard, so positions are easy to read at speed.
 pub fn render(frame: &mut Frame, area: Rect, g: &Snake, ms: u64) {
-    let (gw, gh) = (WIDTH as u16, HEIGHT as u16);
+    let (w, h) = (i32::from(g.width), i32::from(g.height));
+    let (gw, gh) = (w as u16, h as u16);
     let Some((board, scale)) = fit_grid(area, gw, gh, 4) else {
         let (w, h) = grid_size(gw, gh, 1);
         return super::too_small(frame, area, (w + 2, h + 2));
@@ -44,16 +58,17 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Snake, ms: u64) {
     let inner = block.inner(board);
     frame.render_widget(block, board);
     // Body segment index on each cell (0 = head).
-    let mut seg = vec![usize::MAX; (WIDTH * HEIGHT) as usize];
+    let mut seg = vec![usize::MAX; (w * h) as usize];
     for (i, &(x, y)) in g.body.iter().enumerate().rev() {
-        if (0..WIDTH).contains(&x) && (0..HEIGHT).contains(&y) {
-            seg[(y * WIDTH + x) as usize] = i;
+        let (x, y) = (i32::from(x), i32::from(y));
+        if (0..w).contains(&x) && (0..h).contains(&y) {
+            seg[(y * w + x) as usize] = i;
         }
     }
     let len = g.body.len().max(2) as f32;
     let apple = mix(APPLE, WHITE, 0.3 * pulse(ms, 700));
     grid(frame.buffer_mut(), inner, (gw, gh), scale, |x, y| {
-        match seg[(y * WIDTH as i32 + x) as usize] {
+        match seg[(y * w + x) as usize] {
             0 if g.over => CORAL,
             0 => HEAD,
             usize::MAX if g.food == (x as i16, y as i16) => apple,

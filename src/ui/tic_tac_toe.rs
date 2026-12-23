@@ -16,11 +16,18 @@ pub const KEYS: &[(&str, &str)] = &[("1-9", "place"), ("r", "restart"), ("esc", 
 const WIN_BG: Color = Color::Rgb(40, 44, 58);
 
 pub fn status(g: &TicTacToe) -> Line<'static> {
-    match g.outcome {
-        Some('D') => stats(&[("RESULT", "DRAW".into())]),
-        Some(w) => stats(&[("WINNER", w.to_string())]),
-        None => stats(&[("TURN", g.turn.to_string())]),
+    let cpu = g.cpu.map(|(mark, _)| mark);
+    match (g.outcome, cpu) {
+        (Some('D'), _) => stats(&[("RESULT", "DRAW".into())]),
+        (Some(w), Some(c)) => stats(&[("WINNER", if w == c { "CPU" } else { "YOU" }.into())]),
+        (Some(w), None) => stats(&[("WINNER", w.to_string())]),
+        (None, Some(c)) => stats(&[("YOU", other(c).to_string()), ("TURN", g.turn.to_string())]),
+        (None, None) => stats(&[("TURN", g.turn.to_string())]),
     }
+}
+
+fn other(mark: char) -> char {
+    if mark == 'X' { 'O' } else { 'X' }
 }
 
 fn mark_color(mark: char) -> Color {
@@ -70,13 +77,23 @@ pub fn render(frame: &mut Frame, area: Rect, g: &TicTacToe, ms: u64) {
             draw_mark(buf, cell, mark, color);
         }
     }
-    let message: Vec<Span> = match g.outcome {
-        Some('D') => vec![Span::styled("Draw!", bold(TEXT)), Span::styled("  r to replay", fg(MUTED))],
-        Some(w) => vec![
-            Span::styled(format!("{w} wins!"), bold(mark_color(w))),
-            Span::styled("  r to replay", fg(MUTED)),
+    let cpu = g.cpu.map(|(mark, _)| mark);
+    let replay = Span::styled("  r to replay", fg(MUTED));
+    let message: Vec<Span> = match (g.outcome, cpu) {
+        (Some('D'), _) => vec![Span::styled("Draw!", bold(TEXT)), replay],
+        (Some(w), Some(c)) if w == c => vec![Span::styled("CPU wins", bold(mark_color(w))), replay],
+        (Some(w), Some(_)) => vec![Span::styled("You win!", bold(mark_color(w))), replay],
+        (Some(w), None) => vec![Span::styled(format!("{w} wins!"), bold(mark_color(w))), replay],
+        (None, Some(c)) if g.turn == c => vec![
+            Span::styled("CPU", bold(mark_color(c))),
+            // Dots fill in while it thinks; the width stays fixed so nothing shifts.
+            Span::styled(format!(" is thinking{:<3}", ".".repeat((ms / 150 % 4) as usize)), fg(MUTED)),
         ],
-        None => vec![
+        (None, Some(_)) => vec![
+            Span::styled("Your move", bold(mark_color(g.turn))),
+            Span::styled(" · press 1–9", fg(MUTED)),
+        ],
+        (None, None) => vec![
             Span::styled(g.turn.to_string(), bold(mark_color(g.turn))),
             Span::styled(" to move · press 1–9", fg(MUTED)),
         ],

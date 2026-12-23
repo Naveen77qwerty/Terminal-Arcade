@@ -128,3 +128,86 @@ fn too_small(frame: &mut Frame, area: Rect, need: (u16, u16)) {
         r,
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
+    use std::time::{Duration, Instant};
+
+    const SCREENS: [Screen; 8] = [
+        Screen::Welcome,
+        Screen::Library,
+        Screen::Snake,
+        Screen::TicTacToe,
+        Screen::Pong,
+        Screen::Tetris,
+        Screen::Game2048,
+        Screen::Minesweeper,
+    ];
+
+    fn draw(app: &App, w: u16, h: u16) -> Buffer {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| render(f, app)).unwrap();
+        t.backend().buffer().clone()
+    }
+
+    fn text(buf: &Buffer) -> String {
+        buf.content().iter().map(|c| c.symbol()).collect()
+    }
+
+    /// A fresh app, and one with every game in an end or paused state.
+    fn states() -> Vec<App> {
+        let fresh = App::default();
+        let mut ended = App { selected: 5, ..App::default() };
+        ended.snake.over = true;
+        ended.tetris.over = true;
+        ended.pong.paused = true;
+        ended.tic_tac_toe.board = ['X', 'X', 'X', 'O', 'O', ' ', ' ', ' ', ' '];
+        ended.tic_tac_toe.outcome = Some('X');
+        ended.game_2048.board = [[2048, 1024, 512, 256], [128, 64, 32, 16], [8, 4, 2, 16384], [0; 4]];
+        ended.game_2048.won = true;
+        ended.game_2048.over = true;
+        ended.minesweeper.over = true;
+        ended.selected_at = Instant::now().checked_sub(Duration::from_millis(1234)).unwrap();
+        vec![fresh, ended]
+    }
+
+    #[test]
+    fn every_screen_renders_at_every_size() {
+        let sizes = [
+            (1, 1), (3, 2), (10, 5), (20, 8), (30, 10), (40, 12), (40, 14), (60, 20),
+            (80, 24), (100, 30), (120, 40), (160, 50), (200, 60), (300, 80),
+        ];
+        for mut app in states() {
+            for screen in SCREENS {
+                app.screen = screen;
+                for (w, h) in sizes {
+                    app.library_cols = library_columns(Size::new(w, h));
+                    draw(&app, w, h);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_screen_fits_down_to_40x14() {
+        for mut app in states() {
+            for screen in SCREENS {
+                app.screen = screen;
+                for (w, h) in [(40, 14), (80, 24)] {
+                    assert!(
+                        !text(&draw(&app, w, h)).contains("too small"),
+                        "a screen does not fit {w}x{h}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tiny_terminals_ask_to_be_resized() {
+        let app = App { screen: Screen::Tetris, ..App::default() };
+        assert!(text(&draw(&app, 12, 10)).contains("too small"));
+    }
+}

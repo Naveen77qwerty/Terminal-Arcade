@@ -26,6 +26,8 @@ pub struct App {
     pub game_2048: Game2048,
     pub minesweeper: Minesweeper,
     pub last_drop: Instant,
+    /// When the app started; the clock for small screen animations.
+    pub started: Instant,
 }
 
 pub const GAMES: [&str; 6] = [
@@ -52,6 +54,7 @@ impl Default for App {
             game_2048: Game2048::default(),
             minesweeper: Minesweeper::default(),
             last_drop: Instant::now(),
+            started: Instant::now(),
         }
     }
 }

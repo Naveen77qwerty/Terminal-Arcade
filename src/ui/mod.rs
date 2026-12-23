@@ -1,6 +1,7 @@
 mod game_2048;
 mod library;
 mod minesweeper;
+mod pixels;
 mod pong;
 mod snake;
 mod tetris;
@@ -11,11 +12,12 @@ mod welcome;
 use crate::app::{App, Screen};
 use ratatui::{
     Frame,
-    layout::Rect,
+    layout::{Alignment, Rect},
+    style::Color,
     text::{Line, Span},
-    widgets::{Block, BorderType, Clear, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
-use theme::{ACCENT, MUTED, TEXT, bold, fg, hints};
+use theme::{ACCENT, GOLD, MUTED, TEXT, bold, fg, hints};
 
 /// Key hints for the library until it gets its own.
 const HOME: &[(&str, &str)] = &[("esc", "home"), ("q", "quit")];
@@ -24,12 +26,13 @@ const BACK: &[(&str, &str)] = &[("esc", "library"), ("q", "quit")];
 
 pub fn render(frame: &mut Frame, app: &App) {
     let area = frame.area();
+    let clock = app.started.elapsed().as_millis() as u64;
     if app.screen == Screen::Welcome {
         welcome::render(frame, area);
     } else {
         let (name, status, keys) = match app.screen {
             Screen::Library => ("LIBRARY", Line::default(), HOME),
-            Screen::Snake => ("SNAKE", Line::default(), BACK),
+            Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
             Screen::TicTacToe => ("TIC-TAC-TOE", Line::default(), BACK),
             Screen::Pong => ("PONG", Line::default(), BACK),
             Screen::Tetris => ("TETRIS", Line::default(), BACK),
@@ -40,7 +43,7 @@ pub fn render(frame: &mut Frame, app: &App) {
         let inner = chrome(frame, area, name, status, keys);
         match app.screen {
             Screen::Library => library::render(frame, inner, app.selected),
-            Screen::Snake => snake::render(frame, inner, &app.snake),
+            Screen::Snake => snake::render(frame, inner, &app.snake, clock),
             Screen::TicTacToe => tic_tac_toe::render(frame, inner, &app.tic_tac_toe),
             Screen::Pong => pong::render(frame, inner, &app.pong),
             Screen::Tetris => tetris::render(frame, inner, &app.tetris),
@@ -94,4 +97,31 @@ fn chrome(frame: &mut Frame, area: Rect, name: &str, status: Line<'static>, keys
     let inner = block.inner(area);
     frame.render_widget(block, area);
     inner
+}
+
+/// A rounded panel around a board, with an optional state caption set into its
+/// bottom edge so it never covers the board.
+fn board_block(color: Color, caption: Option<Line<'static>>) -> Block<'static> {
+    let block = Block::bordered().border_type(BorderType::Rounded).border_style(fg(color));
+    match caption {
+        Some(c) => block.title_bottom(c.centered()),
+        None => block,
+    }
+}
+
+/// Shown instead of a screen that cannot fit. `need` is the inner size required.
+fn too_small(frame: &mut Frame, area: Rect, need: (u16, u16)) {
+    let lines = vec![
+        Line::from(Span::styled("Terminal too small", bold(GOLD))),
+        Line::from(Span::styled(
+            format!("make it at least {}×{}", need.0 + 2, need.1 + 2),
+            fg(MUTED),
+        )),
+    ];
+    let top = area.height.saturating_sub(2) / 2;
+    let r = Rect { y: area.y + top, height: area.height - top, ..area };
+    frame.render_widget(
+        Paragraph::new(lines).alignment(Alignment::Center).wrap(Wrap { trim: true }),
+        r,
+    );
 }

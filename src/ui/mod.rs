@@ -35,7 +35,7 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Snake => ("SNAKE", snake::status(&app.snake), snake::KEYS),
             Screen::TicTacToe => ("TIC-TAC-TOE", Line::default(), BACK),
             Screen::Pong => ("PONG", Line::default(), BACK),
-            Screen::Tetris => ("TETRIS", Line::default(), BACK),
+            Screen::Tetris => ("TETRIS", tetris::status(&app.tetris), tetris::KEYS),
             Screen::Game2048 => ("2048", Line::default(), BACK),
             Screen::Minesweeper => ("MINESWEEPER", Line::default(), BACK),
             Screen::Welcome => unreachable!(),

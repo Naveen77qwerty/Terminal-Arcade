@@ -1,77 +1,66 @@
-use crate::{
-    app::ACCENT,
-    games::tetris::{HEIGHT, Tetris, WIDTH},
+use super::{
+    pixels::{fit_grid, grid, grid_size},
+    theme::{CORAL, caption, mix, stats},
 };
-use ratatui::{
-    Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
-};
-pub fn render(frame: &mut Frame, area: Rect, game: &Tetris) {
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Min(10),
-            Constraint::Length(3),
-        ])
-        .split(area);
-    frame.render_widget(
-        Paragraph::new("TETRIS")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
-        rows[0],
-    );
-    let panels = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Min(22), Constraint::Length(28)])
-        .split(rows[1]);
-    let falling = game.cells_now();
-    let lines = (0..HEIGHT)
-        .map(|y| {
-            let mut spans = vec![Span::raw(" ")];
-            for x in 0..WIDTH {
-                let active = !game.over && falling.contains(&(x as i32, y as i32));
-                let filled = game.board[y][x] || active;
-                spans.push(Span::styled(
-                    if filled { "██" } else { "  " },
-                    Style::default().fg(if active { ACCENT } else { Color::Blue }),
-                ));
-            }
-            Line::from(spans)
-        })
-        .collect::<Vec<_>>();
-    frame.render_widget(
-        Paragraph::new(lines).block(
-            Block::default()
-                .title(format!(" Board • Score: {} ", game.score))
-                .borders(Borders::ALL)
-                    .border_type(ratatui::widgets::BorderType::Rounded)
-                .border_style(Style::default().fg(ACCENT)),
-        ),
-        panels[0],
-    );
-    let controls = if game.over {
-        "GAME OVER\n\n[R] Restart\n[Esc] Library"
-    } else {
-        "← → Move\n↑ / Space Rotate\n↓ Soft drop\n[R] Restart\n[Esc] Library"
+use crate::games::tetris::{HEIGHT, Tetris, WIDTH};
+use ratatui::{Frame, layout::Rect, style::Color, text::Line};
+
+pub const KEYS: &[(&str, &str)] = &[
+    ("←/→", "move"),
+    ("↑/space", "rotate"),
+    ("↓", "drop"),
+    ("r", "restart"),
+    ("esc", "library"),
+    ("q", "quit"),
+];
+
+/// Piece colours in the order of the game's shapes: I O T S Z J L.
+const PIECES: [Color; 7] = [
+    Color::Rgb(90, 210, 230),
+    Color::Rgb(240, 210, 90),
+    Color::Rgb(190, 120, 255),
+    Color::Rgb(120, 220, 110),
+    Color::Rgb(240, 100, 110),
+    Color::Rgb(90, 130, 240),
+    Color::Rgb(245, 160, 80),
+];
+const STACK_TOP: Color = Color::Rgb(130, 150, 210);
+const STACK_BOTTOM: Color = Color::Rgb(62, 74, 124);
+const LANE_A: Color = Color::Rgb(24, 26, 36);
+const LANE_B: Color = Color::Rgb(28, 30, 42);
+const EDGE: Color = Color::Rgb(130, 100, 210);
+
+pub fn status(g: &Tetris) -> Line<'static> {
+    stats(&[("SCORE", g.score.to_string())])
+}
+
+/// The well scales to the terminal. The falling piece wears its colour, the
+/// settled stack a blue gradient, and faint lanes mark the columns.
+pub fn render(frame: &mut Frame, area: Rect, g: &Tetris) {
+    let (gw, gh) = (WIDTH as u16, HEIGHT as u16);
+    let Some((board, scale)) = fit_grid(area, gw, gh, 4) else {
+        let (w, h) = grid_size(gw, gh, 1);
+        return super::too_small(frame, area, (w + 2, h + 2));
     };
-    frame.render_widget(
-        Paragraph::new(controls)
-            .block(Block::default().title(" Controls ").borders(Borders::ALL).border_type(ratatui::widgets::BorderType::Rounded))
-            .style(Style::default().fg(Color::Gray)),
-        panels[1],
-    );
-    frame.render_widget(
-        Paragraph::new(if game.over {
-            "Game over"
+    let caption = g.over.then(|| caption("GAME OVER", "r restart", CORAL));
+    let block = super::board_block(EDGE, caption);
+    let inner = block.inner(board);
+    frame.render_widget(block, board);
+    let falling = g.cells_now();
+    grid(frame.buffer_mut(), inner, (gw, gh), scale, |x, y| {
+        if !g.over && falling.contains(&(x, y)) {
+            shade(PIECES[g.piece % 7], x, y)
+        } else if g.board[y as usize][x as usize] {
+            shade(mix(STACK_TOP, STACK_BOTTOM, y as f32 / (HEIGHT - 1) as f32), x, y)
+        } else if x % 2 == 0 {
+            LANE_A
         } else {
-            "Piece falls automatically"
-        })
-        .alignment(Alignment::Center)
-        .style(Style::default().fg(Color::Gray)),
-        rows[2],
-    );
+            LANE_B
+        }
+    });
+}
+
+/// Darken alternate cells slightly so blocks read as separate squares.
+fn shade(c: Color, x: i32, y: i32) -> Color {
+    if (x + y) % 2 == 0 { c } else { mix(c, Color::Rgb(0, 0, 0), 0.14) }
 }

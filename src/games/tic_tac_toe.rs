@@ -43,21 +43,27 @@ impl TicTacToe {
         }
     }
 }
+const LINES: [[usize; 3]; 8] = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8],
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8],
+    [0, 4, 8],
+    [2, 4, 6],
+];
+
+/// The three squares of a completed line, if there is one.
+pub fn winning_line(board: &[char; 9]) -> Option<[usize; 3]> {
+    LINES
+        .into_iter()
+        .find(|&[a, b, c]| board[a] != ' ' && board[a] == board[b] && board[b] == board[c])
+}
+
 pub fn outcome(board: &[char; 9]) -> Option<char> {
-    const LINES: [[usize; 3]; 8] = [
-        [0, 1, 2],
-        [3, 4, 5],
-        [6, 7, 8],
-        [0, 3, 6],
-        [1, 4, 7],
-        [2, 5, 8],
-        [0, 4, 8],
-        [2, 4, 6],
-    ];
-    for [a, b, c] in LINES {
-        if board[a] != ' ' && board[a] == board[b] && board[b] == board[c] {
-            return Some(board[a]);
-        }
+    if let Some([a, _, _]) = winning_line(board) {
+        return Some(board[a]);
     }
     if board.iter().all(|c| *c != ' ') {
         Some('D')

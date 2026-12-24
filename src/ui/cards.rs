@@ -4,17 +4,23 @@
 use std::collections::VecDeque;
 
 use super::{
+    arrows::{Grid as ArrowGrid, SLIDE_MS, color as arrow_color, draw_arrow, leaving},
     chess::{DARK, LIGHT, glyph, piece_color},
     game_2048::{SLOT, tile_colors},
+    maze_chase::{Grid as MazeGrid, draw as draw_maze, grid_size as maze_size},
     minesweeper::{COVER, NUMBER_COLORS},
     pixels::Canvas,
-    theme::{ACCENT, CORAL, DIM, FAINT, INK, MUTED, WHITE, bold, center, ease_out, fg, fill, mix, pulse, put},
+    theme::{ACCENT, CORAL, DIM, FAINT, INK, MUTED, TEXT, WHITE, bold, center, ease_out, fg, fill, mix, pulse, put},
     sand_tetris::grain_color,
+    shikaku::{Grid as ShikakuGrid, colors as shikaku_colors, tile as shikaku_tile},
     tic_tac_toe::draw_mark,
 };
 use crate::games::{
+    arrows::Arrows,
     chess::{Kind, Player},
+    maze_chase::{Dir as MazeDir, MazeChase, Settings as MazeSettings},
     sand_tetris::{GRAIN, Grain, SAND_STEP, SandTetris},
+    shikaku::Region,
 };
 use ratatui::{
     buffer::Buffer,
@@ -24,7 +30,7 @@ use ratatui::{
 
 /// The frame each card holds while idle. A selected card plays on from here,
 /// so selecting a card never jump-cuts.
-pub const POSTER: [u64; 8] = [0, 3220, 500, 480, 0, 0, 0, 0];
+pub const POSTER: [u64; 11] = [0, 3220, 500, 480, 0, 0, 0, 0, 0, 2200, 2000];
 
 pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     if area.width < 8 || area.height < 3 {
@@ -38,7 +44,10 @@ pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
         4 => game_2048(buf, area, t, b),
         5 => minesweeper(buf, area, t, b),
         6 => chess(buf, area, t, b),
-        _ => sand_tetris(buf, area, t, b),
+        7 => sand_tetris(buf, area, t, b),
+        8 => arrows(buf, area, t, b),
+        9 => shikaku(buf, area, t, b),
+        _ => maze_chase(buf, area, t, b),
     }
 }
 
@@ -556,6 +565,183 @@ fn sand_tetris(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
         }
     }
     cv.draw(buf, area);
+}
+
+/// Arrows leave a small board one at a time: each lights up, then slides
+/// off along its own line. Once the board is empty it is dealt again.
+fn arrows(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const AIM: u64 = 200;
+    const REST: u64 = 1000;
+    let cols = (area.width / 2).min(14);
+    let rows = area.height.min(7);
+    if cols < 3 || rows < 2 {
+        return;
+    }
+    let mut g = Arrows::seeded(rows.into(), cols.into(), 11);
+    // Pick a different free arrow each time, noting when each one goes.
+    let mut start = vec![0; g.arrows.len()];
+    let mut clock = 0;
+    for k in 0..g.arrows.len() {
+        let free: Vec<usize> = (0..g.arrows.len()).filter(|&i| !g.arrows[i].out && g.blocker(i).is_none()).collect();
+        let i = free[(k * 7 + 3) % free.len()];
+        start[i] = clock;
+        clock += AIM + (g.arrows[i].cells.len() + g.ray(i).len()) as u64 * SLIDE_MS;
+        g.fire(g.arrows[i].head());
+    }
+    let t = t % (clock + REST);
+    let grid = ArrowGrid {
+        x: (area.x + (area.width - 2 * cols) / 2).into(),
+        y: (area.y + (area.height - rows) / 2).into(),
+        cw: 2,
+        ch: 1,
+        clip: area,
+    };
+    for r in 0..rows {
+        for c in 0..cols {
+            put(buf, area, grid.x as u16 + 2 * c + 1, grid.y as u16 + r, "·", fg(tint(FAINT, b)));
+        }
+    }
+    for (i, a) in g.arrows.iter().enumerate() {
+        let cells: Vec<(isize, isize)> = a.cells.iter().map(|&(r, c)| (r as isize, c as isize)).collect();
+        if t < start[i] {
+            draw_arrow(buf, grid, &cells, fg(tint(arrow_color(a), b)));
+        } else if t < start[i] + AIM {
+            draw_arrow(buf, grid, &cells, bold(tint(WHITE, b)));
+        } else if let Some(cells) = leaving(&g, i, t - start[i] - AIM) {
+            draw_arrow(buf, grid, &cells, bold(tint(WHITE, b)));
+        }
+    }
+}
+
+/// A small puzzle solved box by box: the cursor drags each rectangle out
+/// from its corner, it drops into place in its colour, and once the grid is
+/// full the boxes flash and it starts again.
+fn shikaku(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    /// The boxes in the order they are drawn: two opposite corners, then
+    /// the cell with the box's number.
+    const BOXES: [[(usize, usize); 3]; 7] = [
+        [(0, 0), (1, 1), (1, 0)],
+        [(0, 2), (0, 4), (0, 3)],
+        [(1, 2), (2, 4), (2, 3)],
+        [(2, 0), (2, 1), (2, 1)],
+        [(0, 5), (3, 5), (2, 5)],
+        [(3, 0), (3, 2), (3, 0)],
+        [(3, 3), (3, 4), (3, 4)],
+    ];
+    const STEP: u64 = 700;
+    const DRAG: u64 = 420;
+    const SOLVED: u64 = 1400;
+    const REST: u64 = 600;
+    let (rows, cols) = (4, 6);
+    let Some((cw, ch)) = [(6, 3), (4, 2), (3, 1)].into_iter().find(|&(cw, ch)| {
+        let gutter = u16::from(ch > 1);
+        cols * cw - 1 <= area.width && rows * ch - gutter <= area.height
+    }) else {
+        return;
+    };
+    let gutter = u16::from(ch > 1);
+    let grid = ShikakuGrid {
+        x: area.x + (area.width - (cols * cw - 1)) / 2,
+        y: area.y + (area.height - (rows * ch - gutter)) / 2,
+        cw,
+        ch,
+    };
+    let regions: Vec<Region> = BOXES.iter().map(|&[a, z, _]| Region::spanning(a, z)).collect();
+    let colors = shikaku_colors(&regions);
+    let t = t % (BOXES.len() as u64 * STEP + SOLVED + REST);
+    let (k, since) = ((t / STEP) as usize, t % STEP);
+    for r in 0..rows as usize {
+        for c in 0..cols as usize {
+            shikaku_tile(grid, buf, area, (r, c), |c| tint(c, b));
+        }
+    }
+    let solved = t >= BOXES.len() as u64 * STEP && t < BOXES.len() as u64 * STEP + SOLVED;
+    let flash = solved && ((t - BOXES.len() as u64 * STEP) / 175).is_multiple_of(2);
+    let placed = if t >= BOXES.len() as u64 * STEP + SOLVED { 0 } else { k.min(BOXES.len()) };
+    for (i, &region) in regions.iter().enumerate().take(placed) {
+        let color = if flash { mix(colors[i], WHITE, 0.45) } else { colors[i] };
+        fill(buf, grid.block(region).intersection(area), tint(color, b));
+    }
+    // The box being drawn grows from its corner, across and then down.
+    let mut drawing = None;
+    if k < BOXES.len() && since < DRAG {
+        let [a, z, _] = BOXES[k];
+        let (across, down) = (z.1 - a.1, z.0 - a.0);
+        let steps = ((since * (across + down + 1) as u64) / DRAG) as usize;
+        let cursor = (a.0 + steps.saturating_sub(across).min(down), a.1 + steps.min(across));
+        let pending = Region::spanning(a, cursor);
+        fill(buf, grid.block(pending).intersection(area), tint(Color::Rgb(46, 112, 96), b));
+        fill(buf, grid.block(Region::spanning(cursor, cursor)).intersection(area), tint(ACCENT, b));
+        drawing = Some(pending);
+    } else if k < BOXES.len() {
+        fill(buf, grid.block(regions[k]).intersection(area), tint(colors[k], b));
+    }
+    for (i, &[_, _, cell]) in BOXES.iter().enumerate() {
+        let done = i < placed || (i == k && drawing.is_none() && k < BOXES.len());
+        let color = if drawing.is_some_and(|p| p.contains(cell)) {
+            WHITE
+        } else if done {
+            INK
+        } else {
+            TEXT
+        };
+        grid.number(buf, area, cell, regions[i].area(), tint(color, b));
+    }
+}
+
+/// A maze that plays itself: the player makes for the nearest pellet while
+/// two ghosts hunt it. A cleared maze, or a lost game, is followed by a new
+/// maze.
+fn maze_chase(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const LOOP: u64 = 12_000;
+    const FRAME: u64 = 40;
+    const HOLD: u64 = 1500;
+    // Two pixels a tile, and smaller than the game's own maze, as the scene
+    // is played from the start each frame.
+    let w = (usize::from(area.width) / 2).min(17);
+    let h = usize::from(area.height).min(11);
+    if w < 7 || h < 5 {
+        return;
+    }
+    let deal = |seed| MazeChase::seeded(w, h, MazeSettings { ghosts: 2, ..MazeSettings::default() }, seed);
+    let (mut seed, mut g, mut held, mut steered) = (7, deal(7), 0, None);
+    for _ in 0..(t % LOOP) / FRAME {
+        if g.cleared.is_some() || g.over {
+            held += FRAME;
+            if held >= HOLD {
+                (seed, held, steered) = (seed + 1, 0, None);
+                g = deal(seed);
+            }
+            continue;
+        }
+        // Choose a way only on reaching a new tile, or when standing.
+        if steered != Some(g.player.at) || g.player.from == g.player.at {
+            steered = Some(g.player.at);
+            if let Some(dir) = toward_a_pellet(&g) {
+                g.steer(dir);
+            }
+        }
+        g.update(FRAME as f32 / 1000.0);
+    }
+    let (mw, mh) = maze_size(g.width(), g.height(), 2);
+    let grid = MazeGrid { x: area.x + (area.width - mw) / 2, y: area.y + (area.height - mh) / 2, s: 2, clip: area };
+    draw_maze(buf, grid, &g, t, None, |c| tint(c, b));
+}
+
+/// The first step from the player's tile toward the nearest pellet, found
+/// by tracing the way back from the pellet.
+fn toward_a_pellet(g: &MazeChase) -> Option<MazeDir> {
+    let w = g.width();
+    let steps = g.distances(g.player.at);
+    let at = |(x, y): (usize, usize)| steps[y * w + x];
+    let mut tile = (0..g.height())
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| g.pellets[y][x].is_some() && at((x, y)) != 0)
+        .min_by_key(|&t| at(t))?;
+    while at(tile) > 1 {
+        tile = MazeDir::ALL.into_iter().filter_map(|d| g.next(tile, d)).find(|&t| at(t) + 1 == at(tile))?;
+    }
+    MazeDir::ALL.into_iter().find(|&d| g.next(g.player.at, d) == Some(tile))
 }
 
 #[cfg(test)]

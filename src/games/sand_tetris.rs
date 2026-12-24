@@ -13,7 +13,7 @@ pub const GRAIN: i32 = 3;
 pub const COLORS: u8 = 4;
 /// Ten blocks wide, and as tall as fits an 80×24 terminal.
 const WIDTH: usize = 30;
-const HEIGHT: usize = 40;
+pub const HEIGHT: usize = 40;
 /// Seconds per sand step and per grain the piece falls.
 pub const SAND_STEP: f32 = 0.025;
 const FALL_STEP: f32 = 0.07;

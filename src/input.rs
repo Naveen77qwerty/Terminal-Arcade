@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::app::{App, GAMES, Screen};
-use crate::games::{minesweeper::Minesweeper, sand_tetris::SandTetris, snake::Snake, tetris::Tetris};
+use crate::games::{arrows::Arrows, maze_chase::MazeChase, minesweeper::Minesweeper, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, tetris::Tetris};
 use crate::setup;
 use crossterm::event::KeyCode;
 
@@ -68,6 +68,28 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Esc => app.screen = Screen::Library,
             KeyCode::Char('q' | 'Q') => app.running = false,
             other => app.sand_tetris.handle_key(other),
+        },
+        Screen::Arrows => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => {
+                let before = app.arrows.shots;
+                app.arrows.handle_key(other);
+                if app.arrows.shots != before {
+                    // The screen animates each pick from this moment.
+                    app.last_drop = Instant::now();
+                }
+            }
+        },
+        Screen::Shikaku => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.shikaku.handle_key(other),
+        },
+        Screen::MazeChase => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.maze_chase.handle_key(other),
         },
     }
 }
@@ -214,6 +236,20 @@ fn start(app: &mut App) {
             app.sand_tetris = SandTetris::new(w, h);
             app.screen = Screen::SandTetris;
         }
+        8 => {
+            let (rows, cols) = setup::arrows_size(picks[0], app.term);
+            app.arrows = Arrows::new(rows, cols);
+            app.screen = Screen::Arrows;
+        }
+        9 => {
+            let (rows, cols) = setup::shikaku_size(picks[0]);
+            app.shikaku = Shikaku::new(rows, cols);
+            app.screen = Screen::Shikaku;
+        }
+        10 => {
+            app.maze_chase = MazeChase::new(setup::maze_chase(picks));
+            app.screen = Screen::MazeChase;
+        }
         _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
     }
 }
@@ -227,6 +263,7 @@ fn select(app: &mut App, index: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games::maze_chase::{Complexity, Settings};
 
     #[test]
     fn arrows_follow_the_grid_columns() {
@@ -238,9 +275,11 @@ mod tests {
         handle_key(&mut app, KeyCode::Down);
         assert_eq!(app.selected, 5);
         handle_key(&mut app, KeyCode::Down);
-        assert_eq!(app.selected, 5);
+        assert_eq!(app.selected, 8);
+        handle_key(&mut app, KeyCode::Down);
+        assert_eq!(app.selected, 8, "nothing below the last row");
         handle_key(&mut app, KeyCode::Left);
-        assert_eq!(app.selected, 4);
+        assert_eq!(app.selected, 7);
     }
 
     fn press(app: &mut App, keys: &[KeyCode]) {
@@ -269,7 +308,7 @@ mod tests {
         // The choices are remembered; Esc closes the panel without starting.
         app.screen = Screen::Library;
         press(&mut app, &[KeyCode::Enter, KeyCode::Esc]);
-        assert_eq!((app.screen, app.setup, app.picks[1]), (Screen::Library, None, [1, 2]));
+        assert_eq!((app.screen, app.setup, app.picks[1]), (Screen::Library, None, [1, 2, 0, 0]));
     }
 
     #[test]
@@ -280,6 +319,13 @@ mod tests {
         assert_eq!(app.setup, Some(0), "CPU level is not focusable");
         press(&mut app, &[KeyCode::Enter]);
         assert_eq!((app.screen, app.pong.cpu), (Screen::Pong, None));
+        // Chess too: a friend takes the other side.
+        app.screen = Screen::Library;
+        app.selected = 6;
+        press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Down]);
+        assert_eq!((app.picks[6][0], app.setup), (2, Some(0)));
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!((app.screen, app.chess.cpu), (Screen::Chess, None));
     }
 
     #[test]
@@ -293,6 +339,47 @@ mod tests {
         app.selected = 7;
         press(&mut app, &[KeyCode::Enter, KeyCode::Left, KeyCode::Enter]);
         assert_eq!((app.screen, app.sand_tetris.width), (Screen::SandTetris, 18));
+    }
+
+    #[test]
+    fn arrows_starts_at_the_chosen_size() {
+        let mut app = App { screen: Screen::Library, selected: 8, ..App::default() };
+        // Classic → Large.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Enter]);
+        assert_eq!((app.screen, app.arrows.rows, app.arrows.cols), (Screen::Arrows, 12, 16));
+        press(&mut app, &[KeyCode::Right, KeyCode::Enter]);
+        assert_eq!(app.arrows.cursor, (0, 1), "keys reach the game");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
+    }
+
+    #[test]
+    fn shikaku_starts_at_the_chosen_size() {
+        let mut app = App { screen: Screen::Library, selected: 9, ..App::default() };
+        // Classic → Large.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Enter]);
+        assert_eq!((app.screen, app.shikaku.rows, app.shikaku.cols), (Screen::Shikaku, 10, 10));
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right]);
+        assert_eq!(app.shikaku.anchor, Some((0, 0)), "keys reach the game");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
+    }
+
+    #[test]
+    fn maze_chase_starts_with_the_chosen_options() {
+        let mut app = App { screen: Screen::Library, selected: 10, ..App::default() };
+        // Classic → Twisty, Normal → Hard, four ghosts → two, every path →
+        // half of them.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Down, KeyCode::Right]);
+        press(&mut app, &[KeyCode::Down, KeyCode::Left, KeyCode::Left, KeyCode::Down, KeyCode::Left, KeyCode::Left]);
+        press(&mut app, &[KeyCode::Enter]);
+        let g = &app.maze_chase;
+        let chosen = Settings { maze: Complexity::Twisty, level: crate::games::Level::Hard, ghosts: 2, percent: 50 };
+        assert_eq!((app.screen, g.settings, g.ghosts.len()), (Screen::MazeChase, chosen, 2));
+        press(&mut app, &[KeyCode::Char(' ')]);
+        assert!(app.maze_chase.paused, "keys reach the game");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Size;
 
 use crate::setup::DEFAULT_PICKS;
-use crate::games::{chess::Chess, game_2048::Game2048, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{arrows::Arrows, chess::Chess, game_2048::Game2048, maze_chase::MazeChase, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -17,6 +17,9 @@ pub enum Screen {
     Minesweeper,
     Chess,
     SandTetris,
+    Arrows,
+    Shikaku,
+    MazeChase,
 }
 
 pub struct App {
@@ -32,6 +35,9 @@ pub struct App {
     pub minesweeper: Minesweeper,
     pub chess: Chess,
     pub sand_tetris: SandTetris,
+    pub arrows: Arrows,
+    pub shikaku: Shikaku,
+    pub maze_chase: MazeChase,
     pub last_drop: Instant,
     /// When the app started; the clock for small screen animations.
     pub started: Instant,
@@ -44,12 +50,12 @@ pub struct App {
     /// The name being searched for in the library, while searching.
     pub search: Option<String>,
     /// Each game's new-game choices, remembered while the app runs.
-    pub picks: [[usize; 2]; 8],
+    pub picks: [[usize; 4]; 11],
     /// The terminal size, which full-screen boards are measured against.
     pub term: Size,
 }
 
-pub const GAMES: [&str; 8] = [
+pub const GAMES: [&str; 11] = [
     "Snake",
     "Tic-Tac-Toe",
     "Pong",
@@ -58,6 +64,9 @@ pub const GAMES: [&str; 8] = [
     "Minesweeper",
     "Chess",
     "Sand Tetris",
+    "Arrows",
+    "Shikaku",
+    "Maze Chase",
 ];
 
 impl Default for App {
@@ -75,6 +84,9 @@ impl Default for App {
             minesweeper: Minesweeper::default(),
             chess: Chess::default(),
             sand_tetris: SandTetris::default(),
+            arrows: Arrows::default(),
+            shikaku: Shikaku::default(),
+            maze_chase: MazeChase::default(),
             last_drop: Instant::now(),
             started: Instant::now(),
             selected_at: Instant::now(),
@@ -124,6 +136,11 @@ impl App {
         if self.screen == Screen::SandTetris {
             let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
             self.sand_tetris.update(dt);
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::MazeChase {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
+            self.maze_chase.update(dt);
             self.last_drop = Instant::now();
         }
         if self.screen == Screen::Snake && self.last_drop.elapsed() >= Duration::from_millis(150) { self.snake.step(); self.last_drop = Instant::now(); }

@@ -33,9 +33,9 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> 
         app.term = terminal.size()?;
         app.library_cols = ui::library_columns(app.term, app.shown().len());
         terminal.draw(|frame| ui::render(frame, &app))?;
-        // Pong runs at about 60 frames a second so the ball and paddles move
-        // smoothly; everything else is fine at 30.
-        let frame = if app.screen == Screen::Pong { 16 } else { 33 };
+        // Pong, Dune Dash, Star Swarm and Chicken Hope run at about 60 frames a second so
+        // they move smoothly; everything else is fine at 30.
+        let frame = if matches!(app.screen, Screen::Pong | Screen::DuneDash | Screen::StarSwarm | Screen::ChickenHope) { 16 } else { 33 };
         if event::poll(Duration::from_millis(frame))?
             && let Event::Key(key) = event::read()?
             && key.kind != KeyEventKind::Release

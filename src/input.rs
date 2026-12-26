@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::app::{App, GAMES, Screen};
-use crate::games::{arrows::Arrows, maze_chase::MazeChase, minesweeper::Minesweeper, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, tetris::Tetris};
+use crate::games::{arrows::Arrows, chicken_hope::ChickenHope, dune_dash::DuneDash, maze_chase::MazeChase, minesweeper::Minesweeper, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, word_lock::WordLock};
 use crate::setup;
 use crossterm::event::KeyCode;
 
@@ -90,6 +90,31 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Esc => app.screen = Screen::Library,
             KeyCode::Char('q' | 'Q') => app.running = false,
             other => app.maze_chase.handle_key(other),
+        },
+        Screen::DuneDash => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.dune_dash.handle_key(other),
+        },
+        // Every letter types, so q does not quit here.
+        Screen::WordLock => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            other => app.word_lock.handle_key(other),
+        },
+        Screen::Sudoku => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.sudoku.handle_key(other),
+        },
+        Screen::StarSwarm => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.star_swarm.handle_key(other),
+        },
+        Screen::ChickenHope => match key {
+            KeyCode::Esc => app.screen = Screen::Library,
+            KeyCode::Char('q' | 'Q') => app.running = false,
+            other => app.chicken_hope.handle_key(other),
         },
     }
 }
@@ -250,6 +275,33 @@ fn start(app: &mut App) {
             app.maze_chase = MazeChase::new(setup::maze_chase(picks));
             app.screen = Screen::MazeChase;
         }
+        11 => {
+            // The best score lasts as long as the app.
+            let best = app.dune_dash.best;
+            app.dune_dash = DuneDash::new();
+            app.dune_dash.best = best;
+            app.screen = Screen::DuneDash;
+        }
+        12 => {
+            app.word_lock = WordLock::new();
+            app.screen = Screen::WordLock;
+        }
+        13 => {
+            app.sudoku = Sudoku::new(setup::sudoku_level(picks[0]));
+            app.screen = Screen::Sudoku;
+        }
+        14 => {
+            let best = app.star_swarm.best;
+            app.star_swarm = StarSwarm::new();
+            app.star_swarm.best = best;
+            app.screen = Screen::StarSwarm;
+        }
+        15 => {
+            let best = app.chicken_hope.best;
+            app.chicken_hope = ChickenHope::new();
+            app.chicken_hope.best = best;
+            app.screen = Screen::ChickenHope;
+        }
         _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
     }
 }
@@ -277,9 +329,13 @@ mod tests {
         handle_key(&mut app, KeyCode::Down);
         assert_eq!(app.selected, 8);
         handle_key(&mut app, KeyCode::Down);
-        assert_eq!(app.selected, 8, "nothing below the last row");
+        assert_eq!(app.selected, 11);
+        handle_key(&mut app, KeyCode::Down);
+        assert_eq!(app.selected, 14);
+        handle_key(&mut app, KeyCode::Down);
+        assert_eq!(app.selected, 14, "nothing below the last row");
         handle_key(&mut app, KeyCode::Left);
-        assert_eq!(app.selected, 7);
+        assert_eq!(app.selected, 13);
     }
 
     fn press(app: &mut App, keys: &[KeyCode]) {
@@ -427,5 +483,53 @@ mod tests {
         let mut app = App { screen: Screen::Library, selected: 4, ..App::default() };
         press(&mut app, &[KeyCode::Enter]);
         assert_eq!(app.screen, Screen::Game2048);
+    }
+
+    #[test]
+    fn in_word_lock_letters_type_even_q() {
+        let mut app = App { screen: Screen::Library, selected: 12, ..App::default() };
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!(app.screen, Screen::WordLock);
+        press(&mut app, &[KeyCode::Char('q'), KeyCode::Char('R'), KeyCode::Char('h')]);
+        assert!(app.running, "q typed instead of quitting");
+        assert_eq!(app.word_lock.typed, "qrh");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
+    }
+
+    #[test]
+    fn sudoku_starts_at_the_chosen_level() {
+        let mut app = App { screen: Screen::Library, selected: 13, ..App::default() };
+        // Medium → Hard.
+        press(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Enter]);
+        assert_eq!((app.screen, app.sudoku.level), (Screen::Sudoku, crate::games::Level::Hard));
+        press(&mut app, &[KeyCode::Left]);
+        assert_eq!(app.sudoku.cursor, (4, 3), "keys reach the game");
+        press(&mut app, &[KeyCode::Char('q')]);
+        assert!(!app.running);
+    }
+
+    #[test]
+    fn star_swarm_starts_at_once_and_keeps_the_best_score() {
+        let mut app = App { screen: Screen::Library, selected: 14, ..App::default() };
+        app.star_swarm.best = 450;
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!((app.screen, app.star_swarm.wave, app.star_swarm.best), (Screen::StarSwarm, 1, 450));
+        press(&mut app, &[KeyCode::Char('p')]);
+        assert!(app.star_swarm.paused, "keys reach the game");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
+    }
+
+    #[test]
+    fn dune_dash_starts_at_once_and_keeps_the_best_score() {
+        let mut app = App { screen: Screen::Library, selected: 11, ..App::default() };
+        app.dune_dash.best = 321;
+        press(&mut app, &[KeyCode::Enter]);
+        assert_eq!((app.screen, app.dune_dash.started, app.dune_dash.best), (Screen::DuneDash, false, 321));
+        press(&mut app, &[KeyCode::Char(' ')]);
+        assert!(app.dune_dash.started, "keys reach the game");
+        press(&mut app, &[KeyCode::Esc]);
+        assert_eq!(app.screen, Screen::Library);
     }
 }

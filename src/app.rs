@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Size;
 
 use crate::setup::DEFAULT_PICKS;
-use crate::games::{arrows::Arrows, chess::Chess, game_2048::Game2048, maze_chase::MazeChase, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, tetris::Tetris, tic_tac_toe::TicTacToe};
+use crate::games::{arrows::Arrows, chess::Chess, chicken_hope::ChickenHope, dune_dash::DuneDash, game_2048::Game2048, maze_chase::MazeChase, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, tic_tac_toe::TicTacToe, word_lock::WordLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -20,6 +20,11 @@ pub enum Screen {
     Arrows,
     Shikaku,
     MazeChase,
+    DuneDash,
+    WordLock,
+    Sudoku,
+    StarSwarm,
+    ChickenHope,
 }
 
 pub struct App {
@@ -38,6 +43,11 @@ pub struct App {
     pub arrows: Arrows,
     pub shikaku: Shikaku,
     pub maze_chase: MazeChase,
+    pub dune_dash: DuneDash,
+    pub word_lock: WordLock,
+    pub sudoku: Sudoku,
+    pub star_swarm: StarSwarm,
+    pub chicken_hope: ChickenHope,
     pub last_drop: Instant,
     /// When the app started; the clock for small screen animations.
     pub started: Instant,
@@ -50,12 +60,12 @@ pub struct App {
     /// The name being searched for in the library, while searching.
     pub search: Option<String>,
     /// Each game's new-game choices, remembered while the app runs.
-    pub picks: [[usize; 4]; 11],
+    pub picks: [[usize; 4]; 16],
     /// The terminal size, which full-screen boards are measured against.
     pub term: Size,
 }
 
-pub const GAMES: [&str; 11] = [
+pub const GAMES: [&str; 16] = [
     "Snake",
     "Tic-Tac-Toe",
     "Pong",
@@ -67,6 +77,11 @@ pub const GAMES: [&str; 11] = [
     "Arrows",
     "Shikaku",
     "Maze Chase",
+    "Dune Dash",
+    "Word Lock",
+    "Sudoku",
+    "Star Swarm",
+    "Chicken Hope",
 ];
 
 impl Default for App {
@@ -87,6 +102,11 @@ impl Default for App {
             arrows: Arrows::default(),
             shikaku: Shikaku::default(),
             maze_chase: MazeChase::default(),
+            dune_dash: DuneDash::default(),
+            word_lock: WordLock::default(),
+            sudoku: Sudoku::default(),
+            star_swarm: StarSwarm::default(),
+            chicken_hope: ChickenHope::default(),
             last_drop: Instant::now(),
             started: Instant::now(),
             selected_at: Instant::now(),
@@ -141,6 +161,21 @@ impl App {
         if self.screen == Screen::MazeChase {
             let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
             self.maze_chase.update(dt);
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::DuneDash {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
+            self.dune_dash.update(dt);
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::StarSwarm {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
+            self.star_swarm.update(dt);
+            self.last_drop = Instant::now();
+        }
+        if self.screen == Screen::ChickenHope {
+            let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
+            self.chicken_hope.update(dt);
             self.last_drop = Instant::now();
         }
         if self.screen == Screen::Snake && self.last_drop.elapsed() >= Duration::from_millis(150) { self.snake.step(); self.last_drop = Instant::now(); }

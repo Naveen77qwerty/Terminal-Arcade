@@ -24,7 +24,7 @@ struct Meta {
     color: Color,
 }
 
-const META: [Meta; 11] = [
+const META: [Meta; 16] = [
     Meta { tagline: "Eat, grow longer, never bite your own tail", players: "1P", color: Color::Rgb(120, 230, 110) },
     Meta { tagline: "Three in a row wins. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(255, 130, 120) },
     Meta { tagline: "First to five points. Play the CPU or a friend", players: "1-2P", color: Color::Rgb(250, 210, 90) },
@@ -36,6 +36,11 @@ const META: [Meta; 11] = [
     Meta { tagline: "Slide the winding arrows off; mind what's ahead", players: "1P", color: Color::Rgb(250, 130, 190) },
     Meta { tagline: "Split the grid into boxes, each as big as its number", players: "1P", color: Color::Rgb(120, 200, 230) },
     Meta { tagline: "Clear the maze of pellets before the ghosts catch you", players: "1P", color: Color::Rgb(190, 235, 90) },
+    Meta { tagline: "Race the rover over the dunes: jump crystals, duck drones", players: "1P", color: Color::Rgb(240, 120, 255) },
+    Meta { tagline: "Crack the hidden five-letter word in six tries", players: "1P", color: Color::Rgb(70, 210, 170) },
+    Meta { tagline: "Fill every row, column and box with 1 to 9", players: "1P", color: Color::Rgb(130, 140, 255) },
+    Meta { tagline: "Blast the marching drone swarm before it lands", players: "1P", color: Color::Rgb(255, 85, 110) },
+    Meta { tagline: "Hop the traffic, reach the far bank, and try again", players: "1P", color: Color::Rgb(255, 220, 120) },
 ];
 
 const GAP: u16 = 2;
@@ -339,7 +344,7 @@ mod tests {
     #[test]
     fn short_terminals_page_to_the_selected_card() {
         let Grid { cards, page, pages } = layout(Rect::new(0, 0, 78, 12), &all(), 5).unwrap();
-        assert_eq!((page, pages), (1, 4), "three cards a row, one row a page");
+        assert_eq!((page, pages), (2, 8), "two cards a row, one row a page");
         assert!(cards.iter().any(|(i, _)| *i == 5));
     }
 
@@ -387,7 +392,7 @@ mod tests {
                 let last = *rows.keys().last().unwrap();
                 for (&y, row) in &rows {
                     // Only a count no column count divides, such as all
-                    // eleven games, leaves a short last row.
+                    // seven games, leaves a short last row.
                     if y != last || count.is_multiple_of(columns(w, count)) {
                         assert_eq!(row.len(), columns(w, count), "{w}x{h}, {count} games: a full row");
                     }
@@ -403,7 +408,7 @@ mod tests {
         let mut t = Terminal::new(TestBackend::new(78, 22)).unwrap();
         t.draw(|f| render(f, f.area(), &[3, 7], 3, 500, Some("tet"))).unwrap();
         let screen = text(t.backend().buffer());
-        assert!(screen.contains("/tet") && screen.contains("2 of 11"), "the search bar");
+        assert!(screen.contains("/tet") && screen.contains("2 of 16"), "the search bar");
         assert!(screen.contains("▸ TETRIS") && screen.contains("SAND TETRIS"));
         assert!(!screen.contains("SNAKE"), "other games are hidden");
 

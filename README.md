@@ -137,6 +137,50 @@ Before the game, choose:
 
 The maze is always 21×14 tiles and needs a terminal of at least 80×24 (65×24 at a pinch). On bigger terminals it is drawn larger, up to 7 pixels a tile, and the player and the ghosts grow with it, always as wide as the corridors.
 
+### Dune Dash
+
+- `Up`, `W`, `K` or `Space`: jump. The first jump starts the run, and after a crash it starts a new one.
+- `Down`, `S` or `J`: duck for a moment (hold it to stay down). In the air, it drops you fast instead.
+- `P`: pause
+- `R`: start over
+
+An endless runner. Your rover races across night dunes, faster and faster. Jump the crystal spikes, from small shards to tall spires and wide clusters. After a while, hover drones join them: jump the low ones and duck under the high ones. The run ends at the first crash. Your score grows with the distance you cover, and the best score is kept until you quit. There is always room to land between obstacles and jump again. The game needs a terminal of at least 80×24. On bigger terminals the world is drawn larger and shows more of the way ahead.
+
+### Word Lock
+
+- `A`–`Z`: type a letter. Every letter types here, so `Q` and `R` do not quit or restart.
+- `Backspace`: delete a letter
+- `Enter`: guess the word, or set a new word once the game ends
+- `Esc`: return to the library
+
+Crack a hidden five-letter word in six tries. Each guess must be a real word, and its tiles light up: teal for a letter in the right spot, violet for a letter in the word but somewhere else, and grey for a letter not in the word. A letter you guess twice is only marked twice if the word has it twice. The keyboard under the tiles shows what you have learned about each letter.
+
+### Sudoku
+
+- `Arrow keys`, `W/A/S/D` or `H/J/K/L`: move the cursor
+- `1`–`9`: fill in the cell
+- `Backspace`, `Delete`, `0`, `X` or `Space`: clear the cell
+- `R`: deal a new puzzle
+
+Fill the grid so that every row, column and 3×3 box holds each digit from 1 to 9 once. Every puzzle is generated fresh and has exactly one solution. Clues are white and cannot be changed. A digit that clashes with another in its row, column or box turns red. The cursor's row, column and box are shaded, and so is every cell with the same digit. Before the game, choose a level: Easy (40 clues), Medium (32) or Hard (about 25).
+
+### Star Swarm
+
+- `Left`/`Right` or `A`/`D`: move the ship (hold to keep moving)
+- `Space`, `Up` or `W`: fire. Only one shot can be in the air at a time.
+- `P`: pause
+- `R`: start over
+
+A swarm of drones marches side to side above you, stepping down each time it reaches an edge and dropping bombs as it goes. Shoot them all down to bring on the next wave, which starts lower and moves faster. The fewer drones are left, the faster they march. Drones in the top row are worth 30 points, the next row 20 and the rest 10. Hide behind the four asteroids, which crumble under shots and bombs alike. Now and then a comet streaks across the top, worth 50 to 300 points if you hit it. A bomb costs one of your 3 lives, and the game ends when they are gone or the swarm reaches your ship. The best score is kept until you quit. The game needs a terminal of at least 80×24.
+
+### Chicken Hope
+
+- `Arrow keys`, `W/A/S/D` or `H/J/K/L`: hop one tile
+- `P`: pause
+- `R`: start over
+
+Hop the chicken from the bottom bank to the sunny far side, crossing five traffic lanes. Vehicles stream in alternating directions and speed up as you make more crossings. Each arrival scores a point and sends the chicken back to the nest. A collision costs one of your three lives; the run ends when they are gone. The best score lasts until you quit. Chicken Hope needs a terminal of at least 80×24.
+
 ## Development
 
 Check that the project builds and the tests pass with:

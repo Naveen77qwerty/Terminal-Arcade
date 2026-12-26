@@ -20,7 +20,7 @@ pub struct Row {
 
 const SIZES: &[&str] = &["Small", "Classic", "Large", "Full screen"];
 const WIDTHS: &[&str] = &["Narrow", "Classic", "Wide", "Extra wide"];
-const ROWS: [&[Row]; 11] = [
+const ROWS: [&[Row]; 16] = [
     &[Row { name: "Board", choices: SIZES }],
     &[
         Row { name: "Opponent", choices: &["CPU · you are X", "CPU · you are O", "Friend"] },
@@ -46,6 +46,11 @@ const ROWS: [&[Row]; 11] = [
         Row { name: "Ghosts", choices: &["1 ghost", "2 ghosts", "3 ghosts", "4 ghosts", "5 ghosts", "6 ghosts", "7 ghosts", "8 ghosts"] },
         Row { name: "Pellets", choices: &["Sparse", "Half", "Most", "Full"] },
     ],
+    &[],
+    &[],
+    &[Row { name: "Level", choices: &["Easy · lots of clues", "Medium", "Hard · few clues"] }],
+    &[],
+    &[],
 ];
 
 /// Snake boards, width × height.
@@ -65,9 +70,9 @@ const SHIKAKU: [usize; 4] = [5, 7, 10, 15];
 const PELLETS: [u32; 4] = [25, 50, 75, 100];
 
 /// The choice on each row a game starts with: classic sizes, beginner mines,
-/// white in chess, the CPU on Normal, and four ghosts at a normal pace in a
-/// maze full of pellets.
-pub const DEFAULT_PICKS: [[usize; 4]; 11] = [
+/// white in chess, the CPU on Normal, four ghosts at a normal pace in a
+/// maze full of pellets, and medium Sudoku puzzles.
+pub const DEFAULT_PICKS: [[usize; 4]; 16] = [
     [1, 0, 0, 0],
     [0, 1, 0, 0],
     [0, 1, 0, 0],
@@ -79,6 +84,11 @@ pub const DEFAULT_PICKS: [[usize; 4]; 11] = [
     [1, 0, 0, 0],
     [1, 0, 0, 0],
     [1, 1, 3, 3],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [1, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
 ];
 
 /// The game's options; empty when it starts straight away.
@@ -160,6 +170,11 @@ pub fn maze_chase(picks: [usize; 4]) -> Settings {
     Settings { maze, level: level(picks[1]), ghosts: picks[2] + 1, percent: PELLETS[picks[3]] }
 }
 
+/// How many clues a Sudoku puzzle keeps.
+pub fn sudoku_level(pick: usize) -> Level {
+    level(pick)
+}
+
 /// The mark the CPU plays and its level, or `None` against a friend.
 pub fn tic_tac_toe_cpu(picks: [usize; 4]) -> Option<(char, Level)> {
     let mark = match picks[0] {
@@ -232,6 +247,8 @@ mod tests {
         assert_eq!(maze_chase(DEFAULT_PICKS[10]), Settings::default());
         let chosen = Settings { maze: Complexity::Labyrinth, level: Level::Hard, ghosts: 8, percent: 25 };
         assert_eq!(maze_chase([3, 2, 7, 0]), chosen);
+        assert_eq!(label(13, 0, 0, term), "Easy · lots of clues");
+        assert_eq!(sudoku_level(DEFAULT_PICKS[13][0]), Level::Normal);
     }
 
     #[test]

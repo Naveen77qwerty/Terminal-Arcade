@@ -1,4 +1,4 @@
-//! Chicken Hope: cross five lanes, then face a faster set of traffic.
+//! Chicken Hope: hop through an endless road of moving traffic.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6,8 +6,10 @@ use crossterm::event::KeyCode;
 
 pub const WIDTH: i32 = 17;
 pub const HEIGHT: i32 = 11;
-const START: (i32, i32) = (WIDTH / 2, HEIGHT - 1);
+const START: (i32, i32) = (WIDTH / 2, 0);
+const LIVES: u8 = 3;
 const HOP_TIME: f32 = 0.14;
+const VIEW_BEHIND: i32 = 3;
 // Keep the seam off the board, even for trucks entering from the left.
 const TRAFFIC_LEFT: f32 = -3.0;
 const TRAFFIC_SPAN: f32 = WIDTH as f32 + 6.0;
@@ -27,15 +29,6 @@ pub struct Lane {
     pub cars: Vec<Car>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Phase {
-    Ready,
-    Crossing,
-    Hit,
-    Cleared,
-    Over,
-}
-
 #[derive(Clone, Copy)]
 struct Hop {
     to: (i32, i32),
@@ -51,7 +44,7 @@ pub struct ChickenHope {
     pub score: u32,
     pub best: u32,
     pub lives: u8,
-    pub phase: Phase,
+    frontier: i32,
     pub paused: bool,
     notice: f32,
     seed: u64,
@@ -81,13 +74,13 @@ impl ChickenHope {
             lanes: Vec::new(),
             score: 0,
             best: 0,
-            lives: 3,
-            phase: Phase::Ready,
+            lives: LIVES,
+            frontier: 0,
             paused: false,
             notice: 0.0,
             seed: seed.max(1),
         };
-        game.deal_traffic();
+        game.extend_road();
         game
     }
 
@@ -104,12 +97,15 @@ impl ChickenHope {
         (self.seed >> 48) as f32 / 65_536.0
     }
 
-    fn deal_traffic(&mut self) {
-        self.lanes.clear();
-        for (i, row) in (1..HEIGHT).rev().step_by(2).enumerate() {
-            let direction = if i % 2 == 0 { 1.0 } else { -1.0 };
-            let speed = 2.1 + i as f32 * 0.35 + self.random() * 0.4;
-            let speed = speed * (1.0 + self.score.min(18) as f32 * 0.045);
+    fn extend_road(&mut self) {
+        let bottom = self.frontier - VIEW_BEHIND;
+        self.lanes.retain(|lane| lane.row >= bottom);
+        let next = self.lanes.last().map_or(1, |lane| lane.row + 2);
+        // Generate one extra row for the leading edge of the scrolling view.
+        for row in (next..=self.top_row() + 1).step_by(2) {
+            let direction = if row % 4 == 1 { 1.0 } else { -1.0 };
+            let pace = (row / 2).min(28) as f32;
+            let speed = 2.1 + pace * 0.14 + self.random() * 0.4;
             let offset = self.random() * TRAFFIC_SPAN;
             let cars = (0..3)
                 .map(|j| Car {
@@ -131,18 +127,18 @@ impl ChickenHope {
     pub fn handle_key(&mut self, key: KeyCode) {
         match key {
             KeyCode::Char('r' | 'R') => return self.reset(),
-            KeyCode::Char('p' | 'P') if self.phase == Phase::Crossing => {
+            KeyCode::Char('p' | 'P') => {
                 self.paused = !self.paused;
                 return;
             }
             _ => {}
         }
-        if self.paused || !matches!(self.phase, Phase::Ready | Phase::Crossing) {
+        if self.paused || self.recovering() {
             return;
         }
         let direction = match key {
-            KeyCode::Up | KeyCode::Char('w' | 'k' | ' ') => (0, -1),
-            KeyCode::Down | KeyCode::Char('s' | 'j') => (0, 1),
+            KeyCode::Up | KeyCode::Char('w' | 'k' | ' ') => (0, 1),
+            KeyCode::Down | KeyCode::Char('s' | 'j') => (0, -1),
             KeyCode::Left | KeyCode::Char('a' | 'h') => (-1, 0),
             KeyCode::Right | KeyCode::Char('d' | 'l') => (1, 0),
             _ => return,
@@ -156,28 +152,53 @@ impl ChickenHope {
 
     fn start_hop(&mut self, (dx, dy): (i32, i32)) {
         let (x, y) = self.position;
-        let to = ((x + dx).clamp(0, WIDTH - 1), (y + dy).clamp(0, HEIGHT - 1));
+        let oldest_safe_row = (self.checkpoint() - 2).max(0);
+        let to = ((x + dx).clamp(0, WIDTH - 1), (y + dy).max(oldest_safe_row));
         if to != self.position {
             if dx != 0 {
                 self.facing_left = dx < 0;
             }
-            self.phase = Phase::Crossing;
             self.hop = Some(Hop { to, elapsed: 0.0 });
         }
     }
 
-    /// Position in tiles and the height of the hop as a fraction of its peak.
-    pub fn pose(&self) -> (f32, f32, f32) {
-        let (x, y) = (self.position.0 as f32, self.position.1 as f32);
-        let Some(hop) = self.hop else {
-            return (x, y, 0.0);
+    fn checkpoint(&self) -> i32 {
+        self.frontier - self.frontier % 2
+    }
+
+    fn hop_progress(&self) -> f32 {
+        self.hop
+            .map_or(0.0, |hop| (hop.elapsed / HOP_TIME).min(1.0))
+    }
+
+    pub fn top_row(&self) -> i32 {
+        self.frontier + HEIGHT - 1 - VIEW_BEHIND
+    }
+
+    /// Canvas row in tiles, including the camera movement during a forward hop.
+    pub fn screen_row(&self, row: i32) -> f32 {
+        let scroll = if self.hop.is_some_and(|hop| hop.to.1 > self.frontier) {
+            self.hop_progress()
+        } else {
+            0.0
         };
-        let t = (hop.elapsed / HOP_TIME).min(1.0);
+        (self.top_row() - row) as f32 + scroll
+    }
+
+    /// Screen position and the height of the hop as a fraction of its peak.
+    pub fn pose(&self) -> (f32, f32, f32) {
+        let (x, y) = self.position;
+        let t = self.hop_progress();
+        let (dx, dy) = self.hop.map_or((0, 0), |hop| (hop.to.0 - x, hop.to.1 - y));
         (
-            x + (hop.to.0 as f32 - x) * t,
-            y + (hop.to.1 as f32 - y) * t,
+            x as f32 + dx as f32 * t,
+            self.screen_row(y) - dy as f32 * t,
             4.0 * t * (1.0 - t),
         )
+    }
+
+    pub fn recovering(&self) -> bool {
+        self.notice > 0.0
     }
 
     pub fn update(&mut self, mut dt: f32) {
@@ -187,21 +208,7 @@ impl ChickenHope {
         while dt > 0.0 {
             // Sample movement often enough to catch traffic throughout a hop.
             let step = dt.min(1.0 / 120.0);
-            match self.phase {
-                Phase::Crossing => self.step(step),
-                Phase::Hit | Phase::Cleared => {
-                    self.notice -= step;
-                    if self.notice <= 0.0 {
-                        if self.phase == Phase::Cleared {
-                            self.deal_traffic();
-                        }
-                        self.position = START;
-                        self.facing_left = false;
-                        self.phase = Phase::Ready;
-                    }
-                }
-                Phase::Ready | Phase::Over => break,
-            }
+            self.step(step);
             dt -= step;
         }
     }
@@ -212,11 +219,25 @@ impl ChickenHope {
                 car.x = wrap(car.x + lane.direction * lane.speed * dt);
             }
         }
+        if self.recovering() {
+            self.notice -= dt;
+            if self.notice <= 0.0 {
+                if self.lives == 0 {
+                    self.reset();
+                } else {
+                    self.position.1 = self.checkpoint();
+                }
+            }
+            return;
+        }
         if let Some(hop) = &mut self.hop {
             hop.elapsed += dt;
         }
-        let (x, y, _) = self.pose();
-        let row = y.round() as i32;
+        let (x, y) = self.position;
+        let t = self.hop_progress();
+        let (dx, dy) = self.hop.map_or((0, 0), |hop| (hop.to.0 - x, hop.to.1 - y));
+        let x = x as f32 + dx as f32 * t;
+        let row = y + (dy as f32 * t).round() as i32;
         let hit = self
             .lanes
             .iter()
@@ -231,24 +252,19 @@ impl ChickenHope {
             self.hop = None;
             self.queued = None;
             self.lives -= 1;
-            self.phase = if self.lives == 0 {
-                Phase::Over
-            } else {
-                Phase::Hit
-            };
-            self.notice = 0.65;
+            self.notice = 0.5;
             return;
         }
         if let Some(hop) = self.hop.filter(|hop| hop.elapsed >= HOP_TIME) {
             self.position = hop.to;
             self.hop = None;
-            if self.position.1 == 0 {
-                self.score += 1;
+            if self.position.1 > self.frontier {
+                self.frontier = self.position.1;
+                self.score = (self.checkpoint() / 2) as u32;
                 self.best = self.best.max(self.score);
-                self.phase = Phase::Cleared;
-                self.notice = 0.65;
-                self.queued = None;
-            } else if let Some(direction) = self.queued.take() {
+                self.extend_road();
+            }
+            if let Some(direction) = self.queued.take() {
                 self.start_hop(direction);
             }
         }
@@ -268,23 +284,26 @@ mod tests {
         let game = ChickenHope::seeded(1);
         assert_eq!(
             game.lanes.iter().map(|l| l.row).collect::<Vec<_>>(),
-            [9, 7, 5, 3, 1]
+            [1, 3, 5, 7]
         );
         assert!(game.lanes.iter().all(|l| l.cars.len() == 3));
         assert_eq!(game.lanes[0].direction, -game.lanes[1].direction);
     }
 
     #[test]
-    fn reaches_the_top_scores_and_returns_to_start() {
+    fn crossing_adds_road_without_resetting_the_player() {
         let mut game = ChickenHope::seeded(1);
-        game.lanes.clear();
-        game.position = (START.0, 1);
-        game.handle_key(KeyCode::Up);
-        game.update(0.2);
-        assert_eq!((game.score, game.best, game.position), (1, 1, (START.0, 0)));
-        game.update(0.65);
-        assert_eq!(game.position, START);
-        assert_eq!(game.lanes.len(), 5);
+        // Remove the cars in the first lane to make the crossing deterministic.
+        game.lanes[0].cars.clear();
+        let top = game.top_row();
+        for _ in 0..2 {
+            game.handle_key(KeyCode::Up);
+            game.update(0.2);
+        }
+        assert_eq!((game.score, game.best, game.position), (1, 1, (START.0, 2)));
+        assert_eq!(game.top_row(), top + 2);
+        assert!(game.lanes.iter().any(|lane| lane.row > top));
+        assert!(game.lanes.len() <= HEIGHT as usize);
     }
 
     #[test]
@@ -299,9 +318,6 @@ mod tests {
     fn traffic_moves_but_pause_stops_it() {
         let mut game = ChickenHope::seeded(1);
         let before = game.lanes[0].cars[0].x;
-        game.update(0.2);
-        assert_eq!(game.lanes[0].cars[0].x, before);
-        game.handle_key(KeyCode::Right);
         game.update(0.2);
         assert_ne!(game.lanes[0].cars[0].x, before);
         let before = game.lanes[0].cars[0].x;

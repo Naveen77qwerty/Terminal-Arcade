@@ -180,7 +180,7 @@ A swarm of drones marches side to side above you, stepping down each time it rea
 - `P`: pause
 - `R`: start over
 
-Hop the chicken from its nest across five lanes. Wait on the grassy medians for a gap between cars and trucks. You can queue one move while a hop is in progress. Traffic waits for your first hop from the nest. Reaching the checkered far bank scores a point and deals a new, faster traffic pattern. Getting hit costs one of your three lives and sends you back to the nest. Your best score lasts until you quit. Chicken Hope fits at 80×24 and scales up on larger terminals.
+Hop across an endless stretch of road. New lanes scroll into view as you advance, and traffic keeps moving while you wait on the grassy medians. Each new lane crossed scores a point. You can queue one move while a hop is in progress. Getting hit costs a life and returns you to the furthest median you reached. After the third hit, a fresh run starts automatically and your best score carries over. Chicken Hope fits at 80×24 and scales up on larger terminals.
 
 ## Development
 

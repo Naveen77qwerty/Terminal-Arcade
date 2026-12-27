@@ -2,9 +2,9 @@
 
 use super::{
     pixels::Canvas,
-    theme::{ACCENT, CORAL, GOLD, caption, center, mix, stats},
+    theme::{CORAL, GOLD, caption, center, mix, stats},
 };
-use crate::games::chicken_hope::{Car, ChickenHope, HEIGHT, Phase, WIDTH};
+use crate::games::chicken_hope::{Car, ChickenHope, HEIGHT, WIDTH};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -64,11 +64,12 @@ impl Board {
         self.canvas.rect(x * k, y * k, w * k, h * k, color);
     }
 
-    fn terrain(&mut self) {
+    fn terrain(&mut self, game: &ChickenHope) {
         let width = WIDTH * TILE;
-        for row in 0..HEIGHT {
-            let y = row * TILE;
-            if row % 2 == 1 {
+        let top = game.top_row();
+        for row in top - HEIGHT + 1..=top + 1 {
+            let y = (game.screen_row(row) * TILE as f32).round() as i32;
+            if row > 0 && row % 2 == 1 {
                 self.rect(0, y, BOARD_W as i32, TILE, DARK_GRASS);
                 self.rect(VERGE, y, width, TILE, ROAD);
                 self.rect(VERGE, y, width, 1, CURB);
@@ -81,7 +82,7 @@ impl Board {
                 self.rect(0, y + TILE - 1, BOARD_W as i32, 1, DARK_GRASS);
                 for col in 0..WIDTH {
                     let x = VERGE + col * TILE;
-                    let tuft = (col * 7 + row * 3) % 11;
+                    let tuft = (col * 7 + row.rem_euclid(11) * 3) % 11;
                     if tuft < 5 {
                         self.rect(x + 1, y + 2, 2, 1, LEAF);
                         self.rect(x + 2, y + 1, 1, 1, if tuft == 0 { GOLD } else { LEAF });
@@ -89,19 +90,18 @@ impl Board {
                 }
             }
         }
-        for x in VERGE..VERGE + width {
-            let light = (x - VERGE) % 2 == 0;
-            self.rect(x, TILE - 1, 1, 1, if light { LIGHT } else { DARK_GRASS });
+        if top < HEIGHT {
+            let y = (game.screen_row(0) * TILE as f32).round() as i32;
+            let nest = VERGE + width / 2 - 4;
+            self.rect(nest, y + 2, 8, 1, WING);
+            self.rect(nest + 1, y + 3, 6, 1, Color::Rgb(138, 89, 60));
         }
-        let nest = VERGE + width / 2 - 4;
-        self.rect(nest, (HEIGHT - 1) * TILE + 2, 8, 1, WING);
-        self.rect(nest + 1, HEIGHT * TILE - 1, 6, 1, Color::Rgb(138, 89, 60));
     }
 
-    fn vehicle(&mut self, car: &Car, row: i32, rightward: bool) {
+    fn vehicle(&mut self, car: &Car, screen_row: f32, rightward: bool) {
         let left = VERGE + (car.x * TILE as f32).round() as i32;
         let width = (car.width * TILE as f32).round() as i32;
-        let y = row * TILE;
+        let y = (screen_row * TILE as f32).round() as i32;
         let body = CAR_COLORS[car.color];
         // Clip each part at the road edge as the vehicle comes into view.
         let mut part = |x: i32, dy, w: i32, color| {
@@ -131,7 +131,7 @@ impl Board {
         self.rect(cx - 2, feet, 4, 1, RUBBER);
         let bottom = feet - (lift * 2.0).round() as i32;
         let art = [".rr..", ".fef.", "ffwfb", ".bfb."];
-        let hit = matches!(game.phase, Phase::Hit | Phase::Over);
+        let hit = game.recovering();
         for (row, line) in art.into_iter().enumerate() {
             for (col, pixel) in line.bytes().enumerate() {
                 let color = match pixel {
@@ -167,23 +167,24 @@ pub fn render(frame: &mut Frame, area: Rect, game: &ChickenHope) {
         canvas: Canvas::new(board),
         scale: i32::from(scale),
     };
-    drawing.terrain();
+    drawing.terrain(game);
     for lane in &game.lanes {
         for car in &lane.cars {
-            drawing.vehicle(car, lane.row, lane.direction > 0.0);
+            drawing.vehicle(car, game.screen_row(lane.row), lane.direction > 0.0);
         }
     }
     drawing.chicken(game);
     let buf = frame.buffer_mut();
     drawing.canvas.draw(buf, board);
 
-    let line = match game.phase {
-        Phase::Over => caption("GAME OVER", "r retry", CORAL),
-        Phase::Hit => caption("WATCH THE TRAFFIC", "back to the nest", CORAL),
-        Phase::Cleared => caption("SAFE CROSSING +1", "faster traffic ahead", GOLD),
-        Phase::Ready => caption("READY", "↑ or space to hop", ACCENT),
-        Phase::Crossing if game.paused => caption("PAUSED", "p resume", GOLD),
-        Phase::Crossing => return,
+    let line = if game.paused {
+        caption("PAUSED", "p resume", GOLD)
+    } else if game.recovering() && game.lives == 0 {
+        caption("OUT OF LIVES", "new run starting", CORAL)
+    } else if game.recovering() {
+        caption("HIT", "back to the last median", CORAL)
+    } else {
+        return;
     };
     let line = line.bg(Color::Rgb(22, 29, 34));
     let width = line.width() as u16;

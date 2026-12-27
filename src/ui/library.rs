@@ -40,7 +40,7 @@ const META: [Meta; 16] = [
     Meta { tagline: "Crack the hidden five-letter word in six tries", players: "1P", color: Color::Rgb(70, 210, 170) },
     Meta { tagline: "Fill every row, column and box with 1 to 9", players: "1P", color: Color::Rgb(130, 140, 255) },
     Meta { tagline: "Blast the marching drone swarm before it lands", players: "1P", color: Color::Rgb(255, 85, 110) },
-    Meta { tagline: "Hop the traffic, reach the far bank, and try again", players: "1P", color: Color::Rgb(255, 220, 120) },
+    Meta { tagline: "Hop through endless traffic. How far can you get?", players: "1P", color: Color::Rgb(255, 220, 120) },
 ];
 
 const GAP: u16 = 2;

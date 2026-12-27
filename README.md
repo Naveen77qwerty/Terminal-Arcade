@@ -150,6 +150,7 @@ An endless runner. A green dinosaur races across night dunes, with animated stri
 
 - `A`–`Z`: type a letter. Every letter types here, so `Q` and `R` do not quit or restart.
 - `Backspace`: delete a letter
+- `Tab` or `?`: hint. Reveals the letter at the leftmost spot you haven't cracked, in gold on the row you're typing. You get 3 hints a game.
 - `Enter`: guess the word, or set a new word once the game ends
 - `Esc`: return to the library
 

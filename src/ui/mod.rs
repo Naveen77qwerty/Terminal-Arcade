@@ -2,7 +2,7 @@ mod arrows;
 mod cards;
 mod chess;
 mod chicken_hope;
-mod dune_dash;
+mod dino_dash;
 mod game_2048;
 mod library;
 mod maze_chase;
@@ -63,7 +63,7 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Arrows => ("ARROWS", arrows::status(&app.arrows), arrows::KEYS),
             Screen::Shikaku => ("SHIKAKU", shikaku::status(&app.shikaku), shikaku::keys(&app.shikaku)),
             Screen::MazeChase => ("MAZE CHASE", maze_chase::status(&app.maze_chase), maze_chase::KEYS),
-            Screen::DuneDash => ("DUNE DASH", dune_dash::status(&app.dune_dash), dune_dash::KEYS),
+            Screen::DinoDash => ("DINO DASH", dino_dash::status(&app.dino_dash), dino_dash::KEYS),
             Screen::WordLock => ("WORD LOCK", word_lock::status(&app.word_lock), word_lock::KEYS),
             Screen::Sudoku => ("SUDOKU", sudoku::status(&app.sudoku), sudoku::KEYS),
             Screen::StarSwarm => ("STAR SWARM", star_swarm::status(&app.star_swarm), star_swarm::KEYS),
@@ -91,11 +91,11 @@ pub fn render(frame: &mut Frame, app: &App) {
             Screen::Arrows => arrows::render(frame, inner, &app.arrows, app.last_drop.elapsed().as_millis() as u64),
             Screen::Shikaku => shikaku::render(frame, inner, &app.shikaku),
             Screen::MazeChase => maze_chase::render(frame, inner, &app.maze_chase, clock),
-            Screen::DuneDash => dune_dash::render(frame, inner, &app.dune_dash, clock),
+            Screen::DinoDash => dino_dash::render(frame, inner, &app.dino_dash, clock),
             Screen::WordLock => word_lock::render(frame, inner, &app.word_lock),
             Screen::Sudoku => sudoku::render(frame, inner, &app.sudoku),
             Screen::StarSwarm => star_swarm::render(frame, inner, &app.star_swarm, clock),
-            Screen::ChickenHope => chicken_hope::render(frame, inner, &app.chicken_hope, clock),
+            Screen::ChickenHope => chicken_hope::render(frame, inner, &app.chicken_hope),
             Screen::Welcome => {}
         }
     }
@@ -204,7 +204,7 @@ mod tests {
         Screen::Arrows,
         Screen::Shikaku,
         Screen::MazeChase,
-        Screen::DuneDash,
+        Screen::DinoDash,
         Screen::WordLock,
         Screen::Sudoku,
         Screen::StarSwarm,
@@ -240,7 +240,7 @@ mod tests {
         ended.shikaku.won = true;
         ended.maze_chase.lives = 0;
         ended.maze_chase.over = true;
-        ended.dune_dash.over = true;
+        ended.dino_dash.over = true;
         ended.word_lock.lost = true;
         ended.sudoku.board = ended.sudoku.solution;
         ended.sudoku.won = true;
@@ -262,8 +262,8 @@ mod tests {
         app.shikaku.cursor = (6, 1);
         app.maze_chase = MazeChase::new(Settings { maze: Complexity::Labyrinth, level: Level::Hard, ghosts: 8, percent: 25 });
         app.maze_chase.paused = true;
-        app.dune_dash.started = true;
-        app.dune_dash.paused = true;
+        app.dino_dash.started = true;
+        app.dino_dash.paused = true;
         // A word half typed after a turned-down guess, a hard puzzle, and a
         // paused wave.
         app.word_lock.typed = "cra".into();
@@ -297,7 +297,7 @@ mod tests {
         }
     }
 
-    /// Sand Tetris, Maze Chase, Dune Dash, Star Swarm and Chicken Hope are the exceptions,
+    /// Sand Tetris, Maze Chase, Dino Dash, Star Swarm and Chicken Hope are the exceptions,
     /// and need 80×24: the Sand Tetris well is 40 grains (20 rows) tall, as
     /// sand needs the height, the maze is 21×14 tiles of 3×3 pixels, with its
     /// legend, the dunes show 76 units of the way ahead, and the swarm's
@@ -307,7 +307,7 @@ mod tests {
         for mut app in states() {
             for screen in SCREENS {
                 app.screen = screen;
-                let big = matches!(screen, Screen::SandTetris | Screen::MazeChase | Screen::DuneDash | Screen::StarSwarm | Screen::ChickenHope);
+                let big = matches!(screen, Screen::SandTetris | Screen::MazeChase | Screen::DinoDash | Screen::StarSwarm | Screen::ChickenHope);
                 let sizes: &[(u16, u16)] = if big { &[(80, 24)] } else { &[(40, 14), (80, 24)] };
                 for &(w, h) in sizes {
                     assert!(

@@ -4,7 +4,7 @@
 //! like rounded blocks with a gap between rows.
 
 use super::theme::{ACCENT, CORAL, GOLD, MUTED, TEXT, WHITE, bold, center, fg, put, stats};
-use crate::games::word_lock::{LENGTH, Mark, TRIES, WordLock};
+use crate::games::word_lock::{HINTS, LENGTH, Mark, TRIES, WordLock};
 use ratatui::{
     Frame,
     buffer::Buffer,
@@ -13,7 +13,7 @@ use ratatui::{
     text::{Line, Span},
 };
 
-pub const KEYS: &[(&str, &str)] = &[("a-z", "type"), ("enter", "guess"), ("⌫", "delete"), ("esc", "library")];
+pub const KEYS: &[(&str, &str)] = &[("a-z", "type"), ("enter", "guess"), ("⌫", "delete"), ("tab/?", "hint"), ("esc", "library")];
 
 const EXACT: Color = Color::Rgb(40, 170, 150);
 const PRESENT: Color = Color::Rgb(150, 90, 220);
@@ -27,7 +27,7 @@ const ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
 pub fn status(g: &WordLock) -> Line<'static> {
     let tries = if g.won || g.lost { g.guesses.len() } else { g.guesses.len() + 1 };
-    stats(&[("TRY", format!("{tries}/{TRIES}"))])
+    stats(&[("TRY", format!("{tries}/{TRIES}")), ("HINTS", (HINTS - g.hinted.len()).to_string())])
 }
 
 /// A tile's colour for a mark.
@@ -82,6 +82,7 @@ pub fn render(frame: &mut Frame, area: Rect, g: &WordLock) {
                 }
                 None if row == g.guesses.len() && !g.won => match g.typed.as_bytes().get(col) {
                     Some(&b) => (b as char, TYPED, bold(TEXT)),
+                    None if g.hinted.contains(&col) => (g.answer.as_bytes()[col] as char, OPEN, bold(GOLD)),
                     None => (' ', OPEN, fg(TEXT)),
                 },
                 None => (' ', EMPTY, fg(TEXT)),

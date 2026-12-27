@@ -137,19 +137,20 @@ Before the game, choose:
 
 The maze is always 21×14 tiles and needs a terminal of at least 80×24 (65×24 at a pinch). On bigger terminals it is drawn larger, up to 7 pixels a tile, and the player and the ghosts grow with it, always as wide as the corridors.
 
-### Dune Dash
+### Dino Dash
 
 - `Up`, `W`, `K` or `Space`: jump. The first jump starts the run, and after a crash it starts a new one.
 - `Down`, `S` or `J`: duck for a moment (hold it to stay down). In the air, it drops you fast instead.
 - `P`: pause
 - `R`: start over
 
-An endless runner. Your rover races across night dunes, faster and faster. Jump the crystal spikes, from small shards to tall spires and wide clusters. After a while, hover drones join them: jump the low ones and duck under the high ones. The run ends at the first crash. Your score grows with the distance you cover, and the best score is kept until you quit. There is always room to land between obstacles and jump again. The game needs a terminal of at least 80×24. On bigger terminals the world is drawn larger and shows more of the way ahead.
+An endless runner. A green dinosaur races across night dunes, with animated strides and a crouch that fits under high drones. Jump the crystal spikes, from small shards to tall spires and wide clusters. After a while, hover drones join them: jump the low ones and duck under the high ones. The run ends at the first crash. Your score grows with the distance you cover, and the best score is kept until you quit. There is always room to land between obstacles and jump again. The game needs a terminal of at least 80×24. On bigger terminals the world is drawn larger and shows more of the way ahead.
 
 ### Word Lock
 
 - `A`–`Z`: type a letter. Every letter types here, so `Q` and `R` do not quit or restart.
 - `Backspace`: delete a letter
+- `Tab` or `?`: hint. Reveals the letter at the leftmost spot you haven't cracked, in gold on the row you're typing. You get 3 hints a game.
 - `Enter`: guess the word, or set a new word once the game ends
 - `Esc`: return to the library
 
@@ -176,10 +177,11 @@ A swarm of drones marches side to side above you, stepping down each time it rea
 ### Chicken Hope
 
 - `Arrow keys`, `W/A/S/D` or `H/J/K/L`: hop one tile
+- `Space`: hop forward
 - `P`: pause
 - `R`: start over
 
-Hop the chicken from the bottom bank to the sunny far side, crossing five traffic lanes. Vehicles stream in alternating directions and speed up as you make more crossings. Each arrival scores a point and sends the chicken back to the nest. A collision costs one of your three lives; the run ends when they are gone. The best score lasts until you quit. Chicken Hope needs a terminal of at least 80×24.
+Hop across an endless stretch of road. New lanes scroll into view as you advance, and traffic keeps moving while you wait on the grassy medians. The first road lane stays clear of cars. Each new lane crossed scores a point. You can queue one move while a hop is in progress. Getting hit costs a life and returns you to the furthest median you reached. After the third hit, a fresh run starts automatically and your best score carries over. Chicken Hope fits at 80×24 and scales up on larger terminals.
 
 ## Development
 

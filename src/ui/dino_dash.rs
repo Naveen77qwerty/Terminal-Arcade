@@ -1,13 +1,13 @@
-//! The Dune Dash screen, in half-block pixels: a night sky with a ringed
+//! The Dino Dash screen, in half-block pixels: a night sky with a ringed
 //! planet over two rows of dunes, which scroll slower than the ground so
-//! they seem far off. The rover, the crystals and the drones are drawn from
+//! they seem far off. The dino, the crystals and the drones are drawn from
 //! simple shapes, so they look the same at any scale.
 
 use super::{
     pixels::Canvas,
-    theme::{ACCENT, CORAL, GOLD, caption, mix, pulse},
+    theme::{ACCENT, CORAL, GOLD, caption, mix},
 };
-use crate::games::dune_dash::{DUCK, DuneDash, Kind, ROVER_W, ROVER_X, STAND};
+use crate::games::dino_dash::{DUCK, DinoDash, Kind, DINO_W, DINO_X, STAND};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -27,7 +27,7 @@ pub const KEYS: &[(&str, &str)] = &[
 /// The least width of the world on screen, in units, so obstacles show in
 /// time to react.
 pub const VIEW: f32 = 76.0;
-/// The units drawn above the ground, room for the rover at the top of a
+/// The units drawn above the ground, room for the dino at the top of a
 /// jump, and below it.
 pub const ABOVE: f32 = 27.0;
 pub const BELOW: f32 = 3.0;
@@ -46,18 +46,18 @@ const HORIZON: Color = Color::Rgb(240, 170, 110);
 const SAND: Color = Color::Rgb(44, 28, 46);
 const PEBBLE: Color = Color::Rgb(96, 64, 90);
 const DUST: Color = Color::Rgb(200, 160, 140);
-const BODY: Color = Color::Rgb(226, 228, 240);
-const VISOR: Color = Color::Rgb(120, 230, 255);
-const WHEEL: Color = Color::Rgb(40, 42, 56);
-const HUB: Color = Color::Rgb(150, 152, 175);
-const MAST: Color = Color::Rgb(124, 126, 150);
+const BODY: Color = Color::Rgb(144, 235, 108);
+const BELLY: Color = Color::Rgb(252, 220, 133);
+const SCALES: Color = Color::Rgb(61, 151, 110);
+const PUPIL: Color = Color::Rgb(28, 28, 43);
 const CRYSTAL: Color = Color::Rgb(255, 110, 230);
 const CRYSTAL_CORE: Color = Color::Rgb(120, 40, 140);
 const DRONE: Color = Color::Rgb(255, 165, 80);
 const EYE: Color = Color::Rgb(255, 60, 70);
+const MAST: Color = Color::Rgb(124, 126, 150);
 const ROTOR: Color = Color::Rgb(190, 192, 210);
 
-pub fn status(g: &DuneDash) -> Line<'static> {
+pub fn status(g: &DinoDash) -> Line<'static> {
     super::theme::stats(&[("SCORE", g.score().to_string()), ("BEST", g.best.to_string())])
 }
 
@@ -144,9 +144,9 @@ fn dune(x: f32, far: bool) -> f32 {
 }
 
 /// Draw the world: sky, planet and stars, the dunes, the ground, the
-/// obstacles and the rover. `tint` adjusts every colour, so a library card
+/// obstacles and the dino. `tint` adjusts every colour, so a library card
 /// can dim it.
-pub fn draw(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: impl Fn(Color) -> Color) {
+pub fn draw(c: &mut Canvas, v: View, g: &DinoDash, ms: u64, tint: impl Fn(Color) -> Color) {
     let (w, h, f, ground) = (c.w, c.h, v.f, v.ground);
     if v.sky {
         for py in 0..ground.min(h) {
@@ -187,7 +187,7 @@ pub fn draw(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: impl Fn(Color)
         }
     }
     // Two rows of dunes, the far one slower; a small world without its sky
-    // has only the near one, so the rover stands out.
+    // has only the near one, so the dino stands out.
     let rows = [(true, 0.15, FAR, FAR_RIM), (false, 0.35, NEAR, NEAR_RIM)];
     for &(far, pace, body, rim) in &rows[usize::from(!v.sky)..] {
         for px in 0..w {
@@ -237,11 +237,11 @@ pub fn draw(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: impl Fn(Color)
             }
         }
     }
-    rover(c, v, g, ms, &tint);
+    dino(c, v, g, &tint);
 }
 
-fn rover(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: &impl Fn(Color) -> Color) {
-    let (x, y) = (ROVER_X, g.y);
+fn dino(c: &mut Canvas, v: View, g: &DinoDash, tint: &impl Fn(Color) -> Color) {
+    let (x, y) = (DINO_X, g.y);
     // Dust kicked up behind, while it runs along the ground.
     if g.started && !g.over && y == 0.0 {
         for k in 0..3 {
@@ -250,36 +250,50 @@ fn rover(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: &impl Fn(Color) -
             block(c, v, at, (at.0 + 0.8, at.1 + 0.8), tint(mix(DUST, NEAR, age)));
         }
     }
-    let body = tint(if g.over { CORAL } else { BODY });
-    let visor = tint(if g.over { mix(CORAL, WHEEL, 0.5) } else { VISOR });
-    let light = tint(mix(GOLD, BODY, 0.5 * pulse(ms, 900)));
-    if g.ducking() {
-        block(c, v, (x + 0.4, y + 2.0), (x + ROVER_W - 0.4, y + DUCK - 0.4), body);
-        block(c, v, (x + 7.4, y + 2.6), (x + ROVER_W, y + DUCK), visor);
-        block(c, v, (x + 0.2, y + DUCK - 0.4), (x + 4.0, y + DUCK), tint(MAST));
-        block(c, v, (x - 0.8, y + DUCK - 0.6), (x + 0.4, y + DUCK + 0.2), light);
+    let feet = if y > 0.0 || !g.started || (g.distance as u32 / 4).is_multiple_of(2) {
+        "...ss.bs.."
     } else {
-        block(c, v, (x + 0.4, y + 2.0), (x + ROVER_W - 0.4, y + 4.6), body);
-        block(c, v, (x + 1.0, y + 3.1), (x + 8.6, y + 3.6), tint(ACCENT));
-        block(c, v, (x + 4.6, y + 4.6), (x + 9.0, y + STAND), body);
-        block(c, v, (x + 7.0, y + 5.0), (x + 9.2, y + 6.6), visor);
-        block(c, v, (x + 1.6, y + 4.6), (x + 2.2, y + 7.8), tint(MAST));
-        block(c, v, (x + 1.3, y + 7.8), (x + 2.5, y + 8.8), light);
-    }
-    // Wheels, a mark on each turning as it rolls.
-    let turn = -g.distance / 1.6;
-    for cx in [x + 2.3, x + ROVER_W - 2.3] {
-        disc(c, v, (cx, y + 1.6), 1.6, tint(WHEEL));
-        disc(c, v, (cx, y + 1.6), 0.6, tint(HUB));
-        let mark = (cx + turn.cos(), y + 1.6 + turn.sin());
-        c.set((mark.0 * v.f).floor() as i32, v.row(mark.1).floor() as i32, tint(HUB));
+        "....bs.ss."
+    };
+    let running = [".....bbbb.", "....bbebbb", "s...bbbbbb", "sb.bbaaa..",
+        ".sbbbaas..", "..sbbbs...", feet];
+    let (art, height): (&[&str], f32) = if g.ducking() {
+        (&["......bbbb", "s...bbbbeb", "sbbbbbbaaa", "..bb.s..s."], DUCK)
+    } else {
+        (&running, STAND)
+    };
+    let pixel_h = height / art.len() as f32;
+    for (row, line) in art.iter().enumerate() {
+        let bottom = y + height - (row + 1) as f32 * pixel_h;
+        for (col, pixel) in line.bytes().enumerate() {
+            let color = match pixel {
+                b'b' if g.over => CORAL,
+                b'b' => BODY,
+                b's' => SCALES,
+                b'a' => BELLY,
+                b'e' => PUPIL,
+                _ => continue,
+            };
+            let left = x + col as f32;
+            // Very small library cards can fit only a few pixels of the sprite.
+            // Sample pixel centres so adjacent rows do not overwrite the eye.
+            for py in (v.row(bottom + pixel_h) - 0.5).ceil() as i32
+                ..(v.row(bottom) - 0.5).ceil() as i32
+            {
+                for px in (left * v.f - 0.5).ceil() as i32
+                    ..((left + 1.0) * v.f - 0.5).ceil() as i32
+                {
+                    c.set(px, py, tint(color));
+                }
+            }
+        }
     }
     // Sparks fly from the crash.
     if g.over && g.since_crash < 0.5 {
         let spread = 1.0 + g.since_crash * 14.0;
         for i in 0..7 {
             let a = i as f32 * 0.9 - 1.2;
-            let at = (x + ROVER_W + spread * a.cos(), y + 3.5 + spread * a.sin());
+            let at = (x + DINO_W + spread * a.cos(), y + 3.5 + spread * a.sin());
             c.set((at.0 * v.f).floor() as i32, v.row(at.1).floor() as i32, tint(if i % 2 == 0 { GOLD } else { BODY }));
         }
     }
@@ -287,7 +301,7 @@ fn rover(c: &mut Canvas, v: View, g: &DuneDash, ms: u64, tint: &impl Fn(Color) -
 
 /// The world as large as fits, 1 to 3 pixels a unit, at least `VIEW` units
 /// wide. Spare rows go mostly to the sky.
-pub fn render(frame: &mut Frame, area: Rect, g: &DuneDash, ms: u64) {
+pub fn render(frame: &mut Frame, area: Rect, g: &DinoDash, ms: u64) {
     let fits = |f: f32| f32::from(area.width) >= VIEW * f && f32::from(area.height) * 2.0 >= (ABOVE + BELOW) * f;
     let Some(f) = [3.0, 2.0, 1.0].into_iter().find(|&f| fits(f)) else {
         return super::too_small(frame, area, (VIEW as u16, ((ABOVE + BELOW) as u16).div_ceil(2)));
@@ -322,10 +336,10 @@ pub fn render(frame: &mut Frame, area: Rect, g: &DuneDash, ms: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::dune_dash::Obstacle;
+    use crate::games::dino_dash::Obstacle;
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
 
-    fn screen(g: &DuneDash, w: u16, h: u16) -> Buffer {
+    fn screen(g: &DinoDash, w: u16, h: u16) -> Buffer {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         t.draw(|f| render(f, f.area(), g, 0)).unwrap();
         t.backend().buffer().clone()
@@ -341,7 +355,7 @@ mod tests {
 
     #[test]
     fn the_world_fits_inside_an_80_by_24_terminal() {
-        let g = DuneDash::seeded(1);
+        let g = DinoDash::seeded(1);
         assert!(!text(&screen(&g, 78, 22)).contains("too small"));
         assert!(text(&screen(&g, 75, 22)).contains("too small"), "narrower hides too much of the way ahead");
         assert!(text(&screen(&g, 78, 14)).contains("too small"));
@@ -349,7 +363,7 @@ mod tests {
 
     #[test]
     fn captions_follow_the_run() {
-        let mut g = DuneDash::seeded(1);
+        let mut g = DinoDash::seeded(1);
         assert!(text(&screen(&g, 78, 22)).contains("READY"));
         g.started = true;
         assert!(!text(&screen(&g, 78, 22)).contains("READY"));
@@ -366,7 +380,7 @@ mod tests {
 
     #[test]
     fn obstacles_in_view_are_drawn() {
-        let mut g = DuneDash::seeded(1);
+        let mut g = DinoDash::seeded(1);
         g.obstacles = vec![Obstacle { kind: Kind::Spire, x: 30.0 }];
         let buf = screen(&g, 78, 22);
         assert!(has(&buf, CRYSTAL) && !has(&buf, DRONE));
@@ -377,13 +391,13 @@ mod tests {
     }
 
     #[test]
-    fn the_rover_crouches_when_ducking() {
-        // The rows any of the rover's white body shows on.
-        let rows = |g: &DuneDash| {
+    fn the_dino_crouches_when_ducking() {
+        // The rows any of the dino's green body shows on.
+        let rows = |g: &DinoDash| {
             let buf = screen(g, 78, 22);
             (0..22).filter(|&y| (0..20).any(|x| buf[(x, y)].fg == BODY || buf[(x, y)].bg == BODY)).count()
         };
-        let mut g = DuneDash::seeded(1);
+        let mut g = DinoDash::seeded(1);
         g.started = true;
         let standing = rows(&g);
         g.handle_key(crossterm::event::KeyCode::Down);

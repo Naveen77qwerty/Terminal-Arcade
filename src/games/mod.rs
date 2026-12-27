@@ -1,7 +1,7 @@
 pub mod arrows;
 pub mod chess;
 pub mod chicken_hope;
-pub mod dune_dash;
+pub mod dino_dash;
 pub mod game_2048;
 pub mod maze_chase;
 pub mod minesweeper;

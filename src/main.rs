@@ -4,7 +4,11 @@ mod input;
 mod setup;
 mod ui;
 
-use std::{error::Error, io, time::Duration};
+use std::{
+    error::Error,
+    io,
+    time::{Duration, Instant},
+};
 
 use app::{App, Screen};
 use crossterm::{
@@ -30,19 +34,33 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> {
     let mut app = App::default();
     while app.running {
+        let started = Instant::now();
+        let screen = app.screen;
+        let frame_time = if matches!(
+            screen,
+            Screen::Pong | Screen::DinoDash | Screen::StarSwarm | Screen::ChickenHope
+        ) {
+            Duration::from_nanos(1_000_000_000 / 144)
+        } else {
+            Duration::from_nanos(1_000_000_000 / 30)
+        };
         app.term = terminal.size()?;
         app.library_cols = ui::library_columns(app.term, app.shown().len());
-        terminal.draw(|frame| ui::render(frame, &app))?;
-        // Pong, Dune Dash, Star Swarm and Chicken Hope run at about 60 frames a second so
-        // they move smoothly; everything else is fine at 30.
-        let frame = if matches!(app.screen, Screen::Pong | Screen::DuneDash | Screen::StarSwarm | Screen::ChickenHope) { 16 } else { 33 };
-        if event::poll(Duration::from_millis(frame))?
-            && let Event::Key(key) = event::read()?
-            && key.kind != KeyEventKind::Release
-        {
-            input::handle_key(&mut app, key.code);
-        }
         app.update();
+        terminal.draw(|frame| ui::render(frame, &app))?;
+
+        // Count drawing time against the frame budget and drain input without
+        // letting key repeats dictate when the next frame is drawn.
+        while event::poll(frame_time.saturating_sub(started.elapsed()))? {
+            if let Event::Key(key) = event::read()?
+                && key.kind != KeyEventKind::Release
+            {
+                input::handle_key(&mut app, key.code);
+            }
+            if !app.running || app.screen != screen || started.elapsed() >= frame_time {
+                break;
+            }
+        }
     }
     Ok(())
 }

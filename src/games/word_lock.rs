@@ -8,6 +8,8 @@ use crossterm::event::KeyCode;
 
 pub const LENGTH: usize = 5;
 pub const TRIES: usize = 6;
+/// How many letters of the answer a game may reveal.
+pub const HINTS: usize = 3;
 /// The words the lock can be set to, common enough for anyone to know.
 const ANSWERS: &str = include_str!("word_lock/answers.txt");
 /// More words a guess may be, though never the answer.
@@ -31,6 +33,8 @@ pub struct WordLock {
     pub lost: bool,
     /// Why the last guess was turned down, until the next key.
     pub notice: Option<&'static str>,
+    /// The spots whose letters hints have revealed, in order.
+    pub hinted: Vec<usize>,
 }
 
 impl Default for WordLock {
@@ -51,7 +55,7 @@ impl WordLock {
     }
 
     pub fn with_answer(answer: &str) -> Self {
-        Self { answer: answer.to_string(), guesses: Vec::new(), typed: String::new(), won: false, lost: false, notice: None }
+        Self { answer: answer.to_string(), guesses: Vec::new(), typed: String::new(), won: false, lost: false, notice: None, hinted: Vec::new() }
     }
 
     /// A new word.
@@ -87,7 +91,21 @@ impl WordLock {
                 self.typed.pop();
             }
             KeyCode::Enter => self.guess(),
+            KeyCode::Tab | KeyCode::Char('?') => self.hint(),
             _ => {}
+        }
+    }
+
+    /// Reveal the letter at the leftmost spot not yet cracked or hinted.
+    fn hint(&mut self) {
+        if self.hinted.len() == HINTS {
+            self.notice = Some("No hints left");
+            return;
+        }
+        let known = |i: usize| self.hinted.contains(&i) || self.guesses.iter().any(|(_, m)| m[i] == Mark::Exact);
+        match (0..LENGTH).find(|&i| !known(i)) {
+            Some(i) => self.hinted.push(i),
+            None => self.notice = Some("Every spot is known"),
         }
     }
 
@@ -169,6 +187,23 @@ mod tests {
         // Two Ls in each, neither in place.
         assert_eq!(marks("llama", "hello"), [P, P, A, A, A]);
         assert_eq!(marks("allow", "hello"), [A, P, E, P, A]);
+    }
+
+    #[test]
+    fn hints_reveal_unknown_spots_left_to_right_up_to_the_limit() {
+        let mut g = WordLock::with_answer("crane");
+        type_word(&mut g, "cloud");
+        g.handle_key(KeyCode::Tab);
+        assert_eq!(g.hinted, [1], "the C is already cracked");
+        g.handle_key(KeyCode::Char('?'));
+        g.handle_key(KeyCode::Tab);
+        assert_eq!(g.hinted, [1, 2, 3]);
+        g.handle_key(KeyCode::Tab);
+        assert_eq!((g.hinted.len(), g.notice), (3, Some("No hints left")));
+        let mut g = WordLock::with_answer("crane");
+        type_word(&mut g, "crane");
+        g.handle_key(KeyCode::Tab);
+        assert!(g.hinted.is_empty(), "nothing to hint once won");
     }
 
     #[test]

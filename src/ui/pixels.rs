@@ -23,7 +23,7 @@ impl Canvas {
         }
     }
 
-    fn get(&self, x: i32, y: i32) -> Option<Color> {
+    pub(super) fn get(&self, x: i32, y: i32) -> Option<Color> {
         if (0..self.w).contains(&x) && (0..self.h).contains(&y) {
             self.px[(y * self.w + x) as usize]
         } else {

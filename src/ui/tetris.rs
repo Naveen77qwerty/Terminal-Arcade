@@ -39,12 +39,10 @@ pub fn status(g: &Tetris) -> Line<'static> {
     stats(&[("SCORE", g.score.to_string())])
 }
 
-/// A well as tall as the terminal at 2×2 pixels a cell, half as wide as it
-/// is tall (at least 10 wide), and never smaller than the small well.
-pub fn full_screen(term: Size) -> (usize, usize) {
-    let h = term.height.saturating_sub(4).max(16);
-    let w = (h / 2).max(10).min(term.width.saturating_sub(4) / 2).max(8);
-    (w as usize, h as usize)
+/// A well as tall as the terminal at 2×2 pixels a cell, and never shorter
+/// than the small well.
+pub fn full_height(term: Size) -> usize {
+    usize::from(term.height.saturating_sub(4).max(16))
 }
 
 /// The well scales to the terminal. The falling piece wears its colour, the

@@ -88,11 +88,12 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Pong) {
     cv.number(cv.w / 2 - 3 * scale - number_width(l, scale), 2 * scale, l, scale, SCORE);
     cv.number(cv.w / 2 + 3 * scale + 1, 2 * scale, r, scale, SCORE);
     // Paddles sit just behind the x where the game bounces the ball (4 and 76).
+    // Their length is fixed so they do not flicker a pixel longer as they move.
+    let length = sy(4.0).round() as i32;
     for (side, x, y) in [(Side::Left, 3.0, g.left_y), (Side::Right, 77.0, g.right_y)] {
         let top = sy(y - 2.0).round() as i32;
-        let bottom = sy(y + 2.0).round() as i32;
         let color = if g.cpu.is_some_and(|(cpu, _)| cpu == side) { mix(PADDLE, CPU_PADDLE, 0.8) } else { PADDLE };
-        cv.rect(sx(x), top, 1, bottom - top, color);
+        cv.rect(sx(x), top, 1, length, color);
     }
     let size = (cv.h / 30).max(1);
     cv.rect(sx(g.ball_x), sy(g.ball_y) as i32 - size / 2, size, size, BALL);

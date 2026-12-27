@@ -29,9 +29,11 @@ const EDGE: Color = Color::Rgb(150, 160, 200);
 const SIZES: [(u16, u16); 5] = [(10, 5), (8, 4), (6, 3), (4, 2), (3, 1)];
 
 pub fn status(g: &Chess) -> Line<'static> {
-    match g.outcome {
-        Some(o) => stats(&[("RESULT", result(g, o).into())]),
-        None => stats(&[("YOU", side(g.you()).into()), ("MOVE", (g.moves / 2 + 1).to_string())]),
+    let turn = (g.moves / 2 + 1).to_string();
+    match (g.outcome, g.you()) {
+        (Some(o), _) => stats(&[("RESULT", result(g, o).into())]),
+        (None, Some(you)) => stats(&[("YOU", side(you).into()), ("MOVE", turn)]),
+        (None, None) => stats(&[("TURN", side(g.pos.turn).into()), ("MOVE", turn)]),
     }
 }
 
@@ -42,11 +44,30 @@ fn side(p: Player) -> &'static str {
     }
 }
 
+/// The side's name in a sentence.
+fn name(p: Player) -> &'static str {
+    match p {
+        Player::White => "White",
+        Player::Black => "Black",
+    }
+}
+
 fn result(g: &Chess, o: Outcome) -> &'static str {
-    match o {
-        Outcome::Checkmate { winner } if winner == g.you() => "YOU WIN",
-        Outcome::Checkmate { .. } => "CPU WINS",
+    match (o, g.you()) {
+        (Outcome::Checkmate { winner }, Some(you)) if winner == you => "YOU WIN",
+        (Outcome::Checkmate { .. }, Some(_)) => "CPU WINS",
+        (Outcome::Checkmate { winner: Player::White }, None) => "WHITE WINS",
+        (Outcome::Checkmate { winner: Player::Black }, None) => "BLACK WINS",
         _ => "DRAW",
+    }
+}
+
+/// Red when the CPU beats you, mint for any other win, gold for a draw.
+fn tone(g: &Chess, o: Outcome) -> Color {
+    match o {
+        Outcome::Checkmate { winner } if g.you().is_some_and(|you| you != winner) => CORAL,
+        Outcome::Checkmate { .. } => ACCENT,
+        _ => GOLD,
     }
 }
 
@@ -65,7 +86,8 @@ pub fn piece_color(p: Player) -> Color {
     if p == Player::White { WHITE_PIECE } else { BLACK_PIECE }
 }
 
-/// The board with your side at the bottom, rank and file labels around it,
+/// The board with your side (White, between friends) at the bottom, rank
+/// and file labels around it,
 /// and a line under it saying whose move it is. The cursor square is mint,
 /// the picked-up piece gold, the last move lime, and a king in check red;
 /// dots mark where the picked-up piece can go.
@@ -74,21 +96,13 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Chess, ms: u64) {
     let Some((stage, cw, ch)) = found else {
         return super::too_small(frame, area, (8 * 3 + 6, 8 + 4));
     };
-    let you = g.you();
-    let caption = g.outcome.map(|o| {
-        let color = match o {
-            Outcome::Checkmate { winner } if winner == you => ACCENT,
-            Outcome::Checkmate { .. } => CORAL,
-            _ => GOLD,
-        };
-        caption(result(g, o), "r restart", color)
-    });
+    let caption = g.outcome.map(|o| caption(result(g, o), "r restart", tone(g, o)));
     let board = Rect::new(stage.x + 2, stage.y, 8 * cw + 2, 8 * ch + 2);
     let block = super::board_block(EDGE, caption);
     let inner = block.inner(board);
     frame.render_widget(block, board);
     let buf = frame.buffer_mut();
-    let flip = you == Player::Black;
+    let flip = g.bottom() == Player::Black;
     let targets = g.targets();
     let check = g.pos.king(g.pos.turn).filter(|_| g.pos.in_check(g.pos.turn));
     for row in 0..8u16 {
@@ -145,14 +159,22 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Chess, ms: u64) {
 
 fn message(g: &Chess, ms: u64) -> Vec<Span<'static>> {
     let replay = Span::styled("  r to replay", fg(MUTED));
-    let say = |text: &'static str, color: Color, rest: &'static str| {
-        vec![Span::styled(text, bold(color)), Span::styled(rest, fg(MUTED))]
+    let say = |text: String, color: Color, rest: String| vec![Span::styled(text, bold(color)), Span::styled(rest, fg(MUTED))];
+    // Against the CPU it is always your move when you can move; between
+    // friends, say whose.
+    let to_move = match g.you() {
+        Some(_) => "your move".to_string(),
+        None => format!("{} to move", name(g.pos.turn)),
     };
     match g.outcome {
-        Some(Outcome::Checkmate { winner }) if winner == g.you() => {
-            vec![Span::styled("Checkmate · you win!", bold(ACCENT)), replay]
+        Some(o @ Outcome::Checkmate { winner }) => {
+            let text = match g.you() {
+                Some(you) if you == winner => "Checkmate · you win!".to_string(),
+                Some(_) => "Checkmate · the CPU wins".to_string(),
+                None => format!("Checkmate · {} wins!", name(winner)),
+            };
+            vec![Span::styled(text, bold(tone(g, o))), replay]
         }
-        Some(Outcome::Checkmate { .. }) => vec![Span::styled("Checkmate · the CPU wins", bold(CORAL)), replay],
         Some(Outcome::Stalemate) => vec![Span::styled("Stalemate · draw", bold(GOLD)), replay],
         Some(Outcome::FiftyMoves) => vec![Span::styled("Draw by the fifty-move rule", bold(GOLD)), replay],
         Some(Outcome::NoMaterial) => vec![Span::styled("Draw · nobody can mate", bold(GOLD)), replay],
@@ -161,9 +183,13 @@ fn message(g: &Chess, ms: u64) -> Vec<Span<'static>> {
             Span::styled("CPU", bold(TEXT)),
             Span::styled(format!(" is thinking{:<3}", ".".repeat((ms / 150 % 4) as usize)), fg(MUTED)),
         ],
-        None if g.pos.in_check(g.you()) => say("Check!", CORAL, " · your move"),
-        None if g.selected.is_some() => say("Where to?", TEXT, " · enter to move"),
-        None => say("Your move", TEXT, " · enter picks up a piece"),
+        None if g.pos.in_check(g.pos.turn) => say("Check!".into(), CORAL, format!(" · {to_move}")),
+        None if g.selected.is_some() => say("Where to?".into(), TEXT, " · enter to move".into()),
+        None => {
+            let mut text = to_move;
+            text[..1].make_ascii_uppercase();
+            say(text, TEXT, " · enter picks up a piece".into())
+        }
     }
 }
 
@@ -212,6 +238,21 @@ mod tests {
         assert_eq!(text.matches('♟').count(), 16);
         assert!(text.contains("Your move"));
         assert!(text.contains("a  b  c  d  e  f  g  h"));
+    }
+
+    #[test]
+    fn friends_see_whose_move_it_is() {
+        let mut g = Chess::default();
+        g.cpu = None;
+        assert!(screen(&g, 38, 12).contains("White to move"));
+        assert_eq!(status(&g).to_string().split_whitespace().take(2).collect::<Vec<_>>(), ["TURN", "WHITE"]);
+        g.handle_key(crossterm::event::KeyCode::Enter);
+        g.handle_key(crossterm::event::KeyCode::Up);
+        g.handle_key(crossterm::event::KeyCode::Enter);
+        assert!(screen(&g, 38, 12).contains("Black to move"), "the CPU does not think for Black");
+        g.outcome = Some(Outcome::Checkmate { winner: Player::Black });
+        assert!(screen(&g, 38, 12).contains("Checkmate · Black wins!"));
+        assert_eq!(result(&g, g.outcome.unwrap()), "BLACK WINS");
     }
 
     #[test]

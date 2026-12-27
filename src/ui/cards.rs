@@ -4,17 +4,28 @@
 use std::collections::VecDeque;
 
 use super::{
+    arrows::{Grid as ArrowGrid, SLIDE_MS, color as arrow_color, draw_arrow, leaving},
     chess::{DARK, LIGHT, glyph, piece_color},
+    dune_dash::{ABOVE, BELOW, View as DuneView, draw as draw_dunes},
     game_2048::{SLOT, tile_colors},
+    maze_chase::{Grid as MazeGrid, draw as draw_maze, grid_size as maze_size},
     minesweeper::{COVER, NUMBER_COLORS},
     pixels::Canvas,
-    theme::{ACCENT, CORAL, DIM, FAINT, INK, MUTED, WHITE, bold, center, ease_out, fg, fill, mix, pulse, put},
+    theme::{ACCENT, CORAL, DIM, FAINT, INK, MUTED, TEXT, WHITE, bold, center, ease_out, fg, fill, mix, pulse, put},
     sand_tetris::grain_color,
+    shikaku::{Grid as ShikakuGrid, colors as shikaku_colors, tile as shikaku_tile},
+    star_swarm::{DRONES, SPRITES as DRONE_ART},
     tic_tac_toe::draw_mark,
+    word_lock::color as mark_color,
 };
 use crate::games::{
+    arrows::Arrows,
     chess::{Kind, Player},
+    dune_dash::DuneDash,
+    maze_chase::{Dir as MazeDir, MazeChase, Settings as MazeSettings},
     sand_tetris::{GRAIN, Grain, SAND_STEP, SandTetris},
+    shikaku::Region,
+    word_lock::{Mark, marks},
 };
 use ratatui::{
     buffer::Buffer,
@@ -24,7 +35,7 @@ use ratatui::{
 
 /// The frame each card holds while idle. A selected card plays on from here,
 /// so selecting a card never jump-cuts.
-pub const POSTER: [u64; 8] = [0, 3220, 500, 480, 0, 0, 0, 0];
+pub const POSTER: [u64; 16] = [0, 3220, 500, 480, 0, 0, 0, 0, 0, 2200, 2000, 2350, 1450, 1500, 800, 0];
 
 pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     if area.width < 8 || area.height < 3 {
@@ -38,7 +49,15 @@ pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
         4 => game_2048(buf, area, t, b),
         5 => minesweeper(buf, area, t, b),
         6 => chess(buf, area, t, b),
-        _ => sand_tetris(buf, area, t, b),
+        7 => sand_tetris(buf, area, t, b),
+        8 => arrows(buf, area, t, b),
+        9 => shikaku(buf, area, t, b),
+        10 => maze_chase(buf, area, t, b),
+        11 => dune_dash(buf, area, t, b),
+        12 => word_lock(buf, area, t, b),
+        13 => sudoku(buf, area, t, b),
+        14 => star_swarm(buf, area, t, b),
+        _ => chicken_hope(buf, area, t, b),
     }
 }
 
@@ -555,6 +574,371 @@ fn sand_tetris(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
             cv.set(x + 1, y, tint(grain_color(grain), b));
         }
     }
+    cv.draw(buf, area);
+}
+
+/// Arrows leave a small board one at a time: each lights up, then slides
+/// off along its own line. Once the board is empty it is dealt again.
+fn arrows(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const AIM: u64 = 200;
+    const REST: u64 = 1000;
+    let cols = (area.width / 2).min(14);
+    let rows = area.height.min(7);
+    if cols < 3 || rows < 2 {
+        return;
+    }
+    let mut g = Arrows::seeded(rows.into(), cols.into(), 11);
+    // Pick a different free arrow each time, noting when each one goes.
+    let mut start = vec![0; g.arrows.len()];
+    let mut clock = 0;
+    for k in 0..g.arrows.len() {
+        let free: Vec<usize> = (0..g.arrows.len()).filter(|&i| !g.arrows[i].out && g.blocker(i).is_none()).collect();
+        let i = free[(k * 7 + 3) % free.len()];
+        start[i] = clock;
+        clock += AIM + (g.arrows[i].cells.len() + g.ray(i).len()) as u64 * SLIDE_MS;
+        g.fire(g.arrows[i].head());
+    }
+    let t = t % (clock + REST);
+    let grid = ArrowGrid {
+        x: (area.x + (area.width - 2 * cols) / 2).into(),
+        y: (area.y + (area.height - rows) / 2).into(),
+        cw: 2,
+        ch: 1,
+        clip: area,
+    };
+    for r in 0..rows {
+        for c in 0..cols {
+            put(buf, area, grid.x as u16 + 2 * c + 1, grid.y as u16 + r, "·", fg(tint(FAINT, b)));
+        }
+    }
+    for (i, a) in g.arrows.iter().enumerate() {
+        let cells: Vec<(isize, isize)> = a.cells.iter().map(|&(r, c)| (r as isize, c as isize)).collect();
+        if t < start[i] {
+            draw_arrow(buf, grid, &cells, fg(tint(arrow_color(a), b)));
+        } else if t < start[i] + AIM {
+            draw_arrow(buf, grid, &cells, bold(tint(WHITE, b)));
+        } else if let Some(cells) = leaving(&g, i, t - start[i] - AIM) {
+            draw_arrow(buf, grid, &cells, bold(tint(WHITE, b)));
+        }
+    }
+}
+
+/// A small puzzle solved box by box: the cursor drags each rectangle out
+/// from its corner, it drops into place in its colour, and once the grid is
+/// full the boxes flash and it starts again.
+fn shikaku(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    /// The boxes in the order they are drawn: two opposite corners, then
+    /// the cell with the box's number.
+    const BOXES: [[(usize, usize); 3]; 7] = [
+        [(0, 0), (1, 1), (1, 0)],
+        [(0, 2), (0, 4), (0, 3)],
+        [(1, 2), (2, 4), (2, 3)],
+        [(2, 0), (2, 1), (2, 1)],
+        [(0, 5), (3, 5), (2, 5)],
+        [(3, 0), (3, 2), (3, 0)],
+        [(3, 3), (3, 4), (3, 4)],
+    ];
+    const STEP: u64 = 700;
+    const DRAG: u64 = 420;
+    const SOLVED: u64 = 1400;
+    const REST: u64 = 600;
+    let (rows, cols) = (4, 6);
+    let Some((cw, ch)) = [(6, 3), (4, 2), (3, 1)].into_iter().find(|&(cw, ch)| {
+        let gutter = u16::from(ch > 1);
+        cols * cw - 1 <= area.width && rows * ch - gutter <= area.height
+    }) else {
+        return;
+    };
+    let gutter = u16::from(ch > 1);
+    let grid = ShikakuGrid {
+        x: area.x + (area.width - (cols * cw - 1)) / 2,
+        y: area.y + (area.height - (rows * ch - gutter)) / 2,
+        cw,
+        ch,
+    };
+    let regions: Vec<Region> = BOXES.iter().map(|&[a, z, _]| Region::spanning(a, z)).collect();
+    let colors = shikaku_colors(&regions);
+    let t = t % (BOXES.len() as u64 * STEP + SOLVED + REST);
+    let (k, since) = ((t / STEP) as usize, t % STEP);
+    for r in 0..rows as usize {
+        for c in 0..cols as usize {
+            shikaku_tile(grid, buf, area, (r, c), |c| tint(c, b));
+        }
+    }
+    let solved = t >= BOXES.len() as u64 * STEP && t < BOXES.len() as u64 * STEP + SOLVED;
+    let flash = solved && ((t - BOXES.len() as u64 * STEP) / 175).is_multiple_of(2);
+    let placed = if t >= BOXES.len() as u64 * STEP + SOLVED { 0 } else { k.min(BOXES.len()) };
+    for (i, &region) in regions.iter().enumerate().take(placed) {
+        let color = if flash { mix(colors[i], WHITE, 0.45) } else { colors[i] };
+        fill(buf, grid.block(region).intersection(area), tint(color, b));
+    }
+    // The box being drawn grows from its corner, across and then down.
+    let mut drawing = None;
+    if k < BOXES.len() && since < DRAG {
+        let [a, z, _] = BOXES[k];
+        let (across, down) = (z.1 - a.1, z.0 - a.0);
+        let steps = ((since * (across + down + 1) as u64) / DRAG) as usize;
+        let cursor = (a.0 + steps.saturating_sub(across).min(down), a.1 + steps.min(across));
+        let pending = Region::spanning(a, cursor);
+        fill(buf, grid.block(pending).intersection(area), tint(Color::Rgb(46, 112, 96), b));
+        fill(buf, grid.block(Region::spanning(cursor, cursor)).intersection(area), tint(ACCENT, b));
+        drawing = Some(pending);
+    } else if k < BOXES.len() {
+        fill(buf, grid.block(regions[k]).intersection(area), tint(colors[k], b));
+    }
+    for (i, &[_, _, cell]) in BOXES.iter().enumerate() {
+        let done = i < placed || (i == k && drawing.is_none() && k < BOXES.len());
+        let color = if drawing.is_some_and(|p| p.contains(cell)) {
+            WHITE
+        } else if done {
+            INK
+        } else {
+            TEXT
+        };
+        grid.number(buf, area, cell, regions[i].area(), tint(color, b));
+    }
+}
+
+/// A maze that plays itself: the player makes for the nearest pellet while
+/// two ghosts hunt it. A cleared maze, or a lost game, is followed by a new
+/// maze.
+fn maze_chase(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const LOOP: u64 = 12_000;
+    const FRAME: u64 = 40;
+    const HOLD: u64 = 1500;
+    // Two pixels a tile, and smaller than the game's own maze, as the scene
+    // is played from the start each frame.
+    let w = (usize::from(area.width) / 2).min(17);
+    let h = usize::from(area.height).min(11);
+    if w < 7 || h < 5 {
+        return;
+    }
+    let deal = |seed| MazeChase::seeded(w, h, MazeSettings { ghosts: 2, ..MazeSettings::default() }, seed);
+    let (mut seed, mut g, mut held, mut steered) = (7, deal(7), 0, None);
+    for _ in 0..(t % LOOP) / FRAME {
+        if g.cleared.is_some() || g.over {
+            held += FRAME;
+            if held >= HOLD {
+                (seed, held, steered) = (seed + 1, 0, None);
+                g = deal(seed);
+            }
+            continue;
+        }
+        // Choose a way only on reaching a new tile, or when standing.
+        if steered != Some(g.player.at) || g.player.from == g.player.at {
+            steered = Some(g.player.at);
+            if let Some(dir) = toward_a_pellet(&g) {
+                g.steer(dir);
+            }
+        }
+        g.update(FRAME as f32 / 1000.0);
+    }
+    let (mw, mh) = maze_size(g.width(), g.height(), 2);
+    let grid = MazeGrid { x: area.x + (area.width - mw) / 2, y: area.y + (area.height - mh) / 2, s: 2, clip: area };
+    draw_maze(buf, grid, &g, t, None, |c| tint(c, b));
+}
+
+/// The first step from the player's tile toward the nearest pellet, found
+/// by tracing the way back from the pellet.
+fn toward_a_pellet(g: &MazeChase) -> Option<MazeDir> {
+    let w = g.width();
+    let steps = g.distances(g.player.at);
+    let at = |(x, y): (usize, usize)| steps[y * w + x];
+    let mut tile = (0..g.height())
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| g.pellets[y][x].is_some() && at((x, y)) != 0)
+        .min_by_key(|&t| at(t))?;
+    while at(tile) > 1 {
+        tile = MazeDir::ALL.into_iter().filter_map(|d| g.next(tile, d)).find(|&t| at(t) + 1 == at(tile))?;
+    }
+    MazeDir::ALL.into_iter().find(|&d| g.next(g.player.at, d) == Some(tile))
+}
+
+/// The rover runs itself over the dunes, jumping the crystals and ducking
+/// the drones, faster and faster. The world is drawn smaller than in the
+/// game, to fit the card.
+fn dune_dash(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const LOOP: u64 = 20_000;
+    const FRAME: u64 = 40;
+    let mut g = DuneDash::seeded(11);
+    g.started = true;
+    for _ in 0..(t % LOOP) / FRAME {
+        if let Some(key) = g.autopilot() {
+            g.handle_key(key);
+        }
+        g.update(FRAME as f32 / 1000.0);
+    }
+    let mut cv = Canvas::new(area);
+    let f = (cv.h as f32 / (ABOVE + BELOW)).clamp(0.4, 1.0);
+    let ground = cv.h - (BELOW * f).ceil() as i32;
+    draw_dunes(&mut cv, DuneView { f, ground, sky: false }, &g, t, |c| tint(c, b));
+    cv.draw(buf, area);
+}
+
+/// A word cracked in three tries: each guess types out, then its marks
+/// light up, and the last one opens the lock.
+fn word_lock(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const ANSWER: &str = "spark";
+    const GUESSES: [&str; 3] = ["crane", "stamp", "spark"];
+    const KEY: u64 = 140;
+    const ROW: u64 = 5 * KEY + 650;
+    let t = t % (ROW * 3 + 1800);
+    // Show the last rows that fit, three at most.
+    let rows = usize::from(area.height).min(3);
+    let (w, gap) = if area.width >= 19 { (3, 1) } else { (1, 0) };
+    let width = 5 * (w + gap) - gap;
+    let left = area.x + (area.width - width.min(area.width)) / 2;
+    let top = area.y + (area.height - rows as u16) / 2;
+    for (i, guess) in GUESSES.iter().enumerate().skip(3 - rows) {
+        let start = i as u64 * ROW;
+        if t < start {
+            break;
+        }
+        let typed = (((t - start) / KEY) as usize + 1).min(5);
+        let shown = t - start >= 5 * KEY + 250;
+        let y = top + (i + rows - 3) as u16;
+        for (j, mark) in marks(guess, ANSWER).into_iter().enumerate().take(typed) {
+            let bg = if shown { mark_color(mark) } else { Color::Rgb(64, 66, 92) };
+            let ink = if shown && mark == Mark::Absent { MUTED } else { WHITE };
+            let letter = guess.as_bytes()[j].to_ascii_uppercase() as char;
+            let cell = if w == 3 { format!(" {letter} ") } else { letter.to_string() };
+            put(buf, area, left + j as u16 * (w + gap), y, &cell, Style::new().fg(tint(ink, b)).bg(tint(bg, b)));
+        }
+    }
+}
+
+/// A Sudoku filling itself in, one digit at a time, as many of its bands
+/// of three rows as fit.
+fn sudoku(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const STEP: u64 = 180;
+    // A valid grid from the usual shifting pattern, its digits renamed.
+    const NAMES: [u8; 9] = [5, 3, 8, 1, 9, 4, 7, 2, 6];
+    let digit = |r: usize, c: usize| NAMES[(r * 3 + r / 3 + c) % 9];
+    let bands = match area.height {
+        11.. => 3,
+        7.. => 2,
+        _ => 1,
+    };
+    let rows = bands * 3;
+    let wide = area.width >= 21;
+    // Cells left blank at the start, filled in a scrambled order.
+    let blank: Vec<usize> = (0..rows * 9).filter(|i| (i * 7 + i / 9) % 5 < 3).collect();
+    let order = |k: usize| blank[(k * 13) % blank.len()];
+    let t = t % ((blank.len() as u64 + 8) * STEP);
+    let filled = ((t / STEP) as usize).min(blank.len());
+    let shown: Vec<usize> = (0..filled).map(order).collect();
+    let line_w: u16 = if wide { 21 } else { 11 };
+    let left = area.x + area.width.saturating_sub(line_w) / 2;
+    let top = area.y + (area.height - (rows + bands - 1) as u16).min(area.height) / 2;
+    for band in 0..bands {
+        for rr in 0..3 {
+            let r = band * 3 + rr;
+            let y = top + (r + band) as u16;
+            let mut x = left;
+            for c in 0..9 {
+                if c > 0 && c % 3 == 0 {
+                    put(buf, area, x + u16::from(wide), y, "│", fg(tint(FAINT, b)));
+                    x += if wide { 2 } else { 1 } + u16::from(wide);
+                }
+                let i = r * 9 + c;
+                let given = !blank.contains(&i);
+                let ink = if given {
+                    TEXT
+                } else if shown.last() == Some(&i) {
+                    WHITE
+                } else {
+                    ACCENT
+                };
+                let d = if given || shown.contains(&i) { digit(r, c).to_string() } else { "·".into() };
+                let ink = if d == "·" { FAINT } else { ink };
+                put(buf, area, x, y, &d, fg(tint(ink, b)));
+                x += if wide { 2 } else { 1 };
+            }
+            if band + 1 < bands && rr == 2 {
+                let rule = if wide { "──────┼───────┼──────" } else { "───┼───┼───" };
+                put(buf, area, left, y + 1, rule, fg(tint(FAINT, b)));
+            }
+        }
+    }
+}
+
+/// A swarm swaying side to side while a ship below shoots its drones down
+/// one by one.
+fn star_swarm(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    const SHOT: u64 = 700;
+    let mut cv = Canvas::new(area);
+    let (w, h) = (cv.w, cv.h);
+    let rows = ((h - 6) / 3).clamp(1, 3) as usize;
+    let cols = ((w - 4) / 5).clamp(1, 6) as usize;
+    let n = rows * cols;
+    let t = t % ((n as u64 + 2) * SHOT);
+    let (done, phase) = ((t / SHOT) as usize, t % SHOT);
+    // A step through the drones that visits each once.
+    let skip = [5, 7, 11, 13].into_iter().find(|p| !n.is_multiple_of(*p)).unwrap_or(1);
+    let target = |k: usize| (k * skip) % n;
+    let sway = (tri(t as f64 / 400.0, 0.0, 3.0)).round() as i32;
+    let ox = (w - (cols as i32 * 5 - 2)) / 2 - 1 + sway;
+    let at = |i: usize| (ox + (i % cols) as i32 * 5, 1 + (i / cols) as i32 * 3);
+    let downed = |i: usize| (0..done.min(n)).any(|k| target(k) == i) || (done < n && target(done) == i && phase >= 550);
+    for i in (0..n).filter(|&i| !downed(i)) {
+        let (x, y) = at(i);
+        let (body, core) = DRONES[(i / cols).min(2)];
+        let art = &DRONE_ART[(i / cols).min(2)][usize::from((t / 400) % 2 == 1)];
+        // Every other pixel of the full drone, to fit three a row.
+        for (dy, row) in art.iter().enumerate().step_by(2) {
+            for (dx, ch) in row.bytes().enumerate().filter(|(dx, _)| dx % 2 == 0) {
+                if ch != b'.' {
+                    cv.set(x + dx as i32 / 2, y + dy as i32 / 2, tint(if ch == b'o' { core } else { body }, b));
+                }
+            }
+        }
+    }
+    let ship_x = |k: usize| at(target(k.min(n - 1))).0 + 1;
+    let x = if done == 0 || done >= n {
+        ship_x(done.min(n - 1))
+    } else {
+        let p = ease_out((phase as f32 / 300.0).min(1.0));
+        let (from, to) = (ship_x(done - 1), ship_x(done));
+        from + ((to - from) as f32 * p).round() as i32
+    };
+    let ship = tint(Color::Rgb(80, 220, 180), b);
+    cv.rect(x - 1, h - 2, 3, 1, ship);
+    cv.set(x, h - 3, ship);
+    if done < n && (300..550).contains(&phase) {
+        let (_, ty) = at(target(done));
+        let y = h - 4 - ((h - 4 - ty) as f32 * (phase - 300) as f32 / 250.0) as i32;
+        cv.rect(x, y, 1, 2, tint(WHITE, b));
+    }
+    if done < n && phase >= 550 {
+        let (tx, ty) = at(target(done));
+        for (dx, dy) in [(-1, -1), (3, -1), (-1, 2), (3, 2)] {
+            cv.set(tx + dx, ty + dy, tint(Color::Rgb(250, 205, 90), b));
+        }
+    }
+    cv.draw(buf, area);
+}
+
+/// A chicken hops up the card while cars sweep in alternating directions.
+fn chicken_hope(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+    let mut cv = Canvas::new(area);
+    let (w, h) = (cv.w, cv.h);
+    if w < 8 || h < 5 { return; }
+    let road_h = (h / 5).max(2);
+    for lane in 0..4 {
+        let y = 1 + lane * road_h;
+        cv.rect(1, y, w - 2, road_h - 1, tint(Color::Rgb(43, 49, 61), b));
+        let dir = if lane % 2 == 0 { 1 } else { -1 };
+        let shift = (t as i32 / 90 * dir).rem_euclid((w - 3).max(1));
+        for j in 0..3 {
+            let x = 2 + (j * (w - 4) / 3 + shift).rem_euclid(w - 4);
+            cv.rect(x, y + 1, 3.min(w - x), 1, tint([Color::Rgb(255, 110, 115), Color::Rgb(90, 190, 255), Color::Rgb(255, 180, 80), Color::Rgb(180, 130, 255)][lane as usize], b));
+        }
+    }
+    let step = ((t / 300) % 8) as i32;
+    let x = w / 2 + if step % 2 == 0 { -1 } else { 1 };
+    let y = h - 2 - step * (h.saturating_sub(5)) / 8;
+    cv.rect(x, y, 2, 1, tint(Color::Rgb(255, 245, 190), b));
+    cv.set(x + 1, y - 1, tint(Color::Rgb(235, 83, 81), b));
     cv.draw(buf, area);
 }
 

@@ -25,11 +25,12 @@ pub const KEYS: &[(&str, &str)] = &[
 
 const PAD: u16 = 2;
 
-/// Each option is a name over its current choice, `‹ choice ›`. The focused
-/// option is lit in the game's colour; one that does not apply is dimmed.
-/// The panel is as wide as the longest choice, so it keeps still while the
-/// choices cycle.
-pub fn render(frame: &mut Frame, area: Rect, game: usize, focus: usize, picks: [usize; 2], term: Size) {
+/// Each option is a name over its current choice, `‹ choice ›`, with a
+/// blank line between options where there is the height for one. The
+/// focused option is lit in the game's colour; one that does not apply is
+/// dimmed. The panel is as wide as the longest choice, so it keeps still
+/// while the choices cycle.
+pub fn render(frame: &mut Frame, area: Rect, game: usize, focus: usize, picks: [usize; 4], term: Size) {
     let rows = setup::rows(game);
     let labels: Vec<Vec<String>> = rows
         .iter()
@@ -41,7 +42,10 @@ pub fn render(frame: &mut Frame, area: Rect, game: usize, focus: usize, picks: [
     let content_w = names.max(widest + 4);
     // One column is kept free for the shadow.
     let w = (content_w + 2 * PAD + 2).min(area.width.saturating_sub(1));
-    let h = 3 * rows.len() as u16 + 3;
+    // Borders and a line of padding above and below, then the options.
+    let n = rows.len() as u16;
+    let gap = if 3 * n + 3 <= area.height { 3 } else { 2 };
+    let h = gap * n + if gap == 3 { 3 } else { 4 };
     let Some(panel) = center(area, w, h).filter(|p| p.width >= 12) else {
         return;
     };
@@ -62,7 +66,7 @@ pub fn render(frame: &mut Frame, area: Rect, game: usize, focus: usize, picks: [
     let x = inner.x + pad;
     let slot = inner.width.saturating_sub(2 * pad + 4);
     for (r, row) in rows.iter().enumerate() {
-        let y = inner.y + 1 + 3 * r as u16;
+        let y = inner.y + 1 + gap * r as u16;
         let (name, arrow, label) = match (setup::active(game, r, picks), r == focus) {
             (false, _) => (fg(DIM), fg(DIM), fg(DIM)),
             (true, true) => (bold(color), bold(color), bold(TEXT)),

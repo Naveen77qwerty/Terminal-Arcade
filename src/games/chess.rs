@@ -1,6 +1,7 @@
-//! Chess against the CPU. Full rules: castling, en passant, promotion (always
-//! to a queen), check, checkmate, stalemate, the fifty-move rule and
-//! too little material to mate. The CPU searches with alpha-beta.
+//! Chess against the CPU or a friend. Full rules: castling, en passant,
+//! promotion (always to a queen), check, checkmate, stalemate, the
+//! fifty-move rule and too little material to mate. The CPU searches with
+//! alpha-beta.
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -414,8 +415,9 @@ impl Search {
 
 pub struct Chess {
     pub pos: Position,
-    /// The side the CPU plays and how well.
-    pub cpu: (Player, Level),
+    /// The side the CPU plays and how well, or `None` when two people take
+    /// turns at the keyboard.
+    pub cpu: Option<(Player, Level)>,
     pub cursor: usize,
     pub selected: Option<usize>,
     pub last: Option<Move>,
@@ -429,7 +431,7 @@ impl Default for Chess {
     fn default() -> Self {
         let mut game = Self {
             pos: Position::default(),
-            cpu: (Player::Black, Level::Normal),
+            cpu: Some((Player::Black, Level::Normal)),
             cursor: 0,
             selected: None,
             last: None,
@@ -443,7 +445,7 @@ impl Default for Chess {
 }
 
 impl Chess {
-    /// A new game; the CPU's side and level are kept.
+    /// A new game; the opponent is kept.
     pub fn reset(&mut self) {
         self.pos = Position::default();
         self.selected = None;
@@ -451,20 +453,27 @@ impl Chess {
         self.outcome = None;
         self.moves = 0;
         // Start on the king's pawn.
-        self.cursor = if self.you() == Player::White { 12 } else { 52 };
+        self.cursor = if self.bottom() == Player::White { 12 } else { 52 };
     }
 
-    pub fn you(&self) -> Player {
-        self.cpu.0.other()
+    /// The side you play against the CPU, or `None` against a friend.
+    pub fn you(&self) -> Option<Player> {
+        self.cpu.map(|(cpu, _)| cpu.other())
+    }
+
+    /// The side drawn at the bottom of the board: yours against the CPU,
+    /// and White between friends.
+    pub fn bottom(&self) -> Player {
+        self.you().unwrap_or(Player::White)
     }
 
     pub fn cpu_to_move(&self) -> bool {
-        self.outcome.is_none() && self.pos.turn == self.cpu.0
+        self.outcome.is_none() && self.cpu.is_some_and(|(cpu, _)| cpu == self.pos.turn)
     }
 
-    /// Arrows move the cursor as the board is drawn: your side at the bottom.
+    /// Arrows move the cursor as the board is drawn, the bottom side's way.
     pub fn handle_key(&mut self, key: KeyCode) {
-        let s = if self.you() == Player::White { 1 } else { -1 };
+        let s = if self.bottom() == Player::White { 1 } else { -1 };
         match key {
             KeyCode::Char('r') => self.reset(),
             KeyCode::Left | KeyCode::Char('a' | 'h') => self.nudge(-s, 0),
@@ -482,8 +491,8 @@ impl Chess {
         }
     }
 
-    /// Pick up one of your pieces under the cursor, or move the picked-up
-    /// piece there.
+    /// Pick up a piece of the side to move under the cursor, or move the
+    /// picked-up piece there.
     fn pick(&mut self) {
         if self.outcome.is_some() || self.cpu_to_move() {
             return;
@@ -493,7 +502,7 @@ impl Chess {
             && self.pos.legal_moves().contains(&Move { from, to })
         {
             self.play(Move { from, to });
-        } else if self.selected != Some(to) && self.pos.board[to].is_some_and(|p| p.owner == self.you()) {
+        } else if self.selected != Some(to) && self.pos.board[to].is_some_and(|p| p.owner == self.pos.turn) {
             self.selected = Some(to);
         } else {
             self.selected = None;
@@ -517,10 +526,10 @@ impl Chess {
     }
 
     pub fn cpu_move(&mut self) {
-        if !self.cpu_to_move() {
+        let Some((_, level)) = self.cpu.filter(|_| self.cpu_to_move()) else {
             return;
-        }
-        if let Some(m) = self.choose(self.cpu.1) {
+        };
+        if let Some(m) = self.choose(level) {
             self.play(m);
         }
     }
@@ -686,7 +695,7 @@ mod tests {
 
     fn cpu_on(fen_str: &str, level: Level) -> Chess {
         let pos = fen(fen_str);
-        Chess { cpu: (pos.turn, level), pos, seed: 99, ..Chess::default() }
+        Chess { cpu: Some((pos.turn, level)), pos, seed: 99, ..Chess::default() }
     }
 
     #[test]
@@ -740,7 +749,7 @@ mod tests {
 
     #[test]
     fn playing_black_flips_the_arrows_and_the_cpu_opens() {
-        let mut game = Chess { cpu: (Player::White, Level::Easy), ..Chess::default() };
+        let mut game = Chess { cpu: Some((Player::White, Level::Easy)), ..Chess::default() };
         game.reset();
         assert_eq!(game.cursor, sq("e7"));
         game.handle_key(KeyCode::Up);
@@ -748,6 +757,31 @@ mod tests {
         assert_eq!(game.cursor, sq("d6"));
         assert!(game.cpu_to_move());
         game.handle_key(KeyCode::Char('r'));
-        assert_eq!(game.cpu, (Player::White, Level::Easy), "restart keeps the opponent");
+        assert_eq!(game.cpu, Some((Player::White, Level::Easy)), "restart keeps the opponent");
+    }
+
+    #[test]
+    fn friends_take_turns_with_white_at_the_bottom() {
+        let mut game = Chess { cpu: None, ..Chess::default() };
+        game.reset();
+        assert_eq!((game.cursor, game.you()), (sq("e2"), None));
+        for key in [KeyCode::Enter, KeyCode::Up, KeyCode::Up, KeyCode::Enter] {
+            game.handle_key(key);
+        }
+        assert_eq!((game.pos.turn, game.cpu_to_move()), (Player::Black, false), "nobody plays for Black");
+        // Black's pawn, with the arrows still the way White sees the board.
+        for key in [KeyCode::Up, KeyCode::Up, KeyCode::Up, KeyCode::Enter] {
+            game.handle_key(key);
+        }
+        assert_eq!(game.selected, Some(sq("e7")), "Black picks up its own piece");
+        for key in [KeyCode::Down, KeyCode::Down, KeyCode::Enter] {
+            game.handle_key(key);
+        }
+        assert_eq!((game.last, game.pos.turn), (Some(Move { from: sq("e7"), to: sq("e5") }), Player::White));
+        // White cannot touch Black's pieces.
+        game.handle_key(KeyCode::Enter);
+        assert_eq!(game.selected, None);
+        game.cpu_move();
+        assert_eq!(game.moves, 2, "the CPU never moves");
     }
 }

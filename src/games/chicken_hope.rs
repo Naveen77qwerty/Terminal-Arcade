@@ -100,7 +100,8 @@ impl ChickenHope {
     fn extend_road(&mut self) {
         let bottom = self.frontier - VIEW_BEHIND;
         self.lanes.retain(|lane| lane.row >= bottom);
-        let next = self.lanes.last().map_or(1, |lane| lane.row + 2);
+        // Row 1 is a clear crossing for the whole run.
+        let next = self.lanes.last().map_or(3, |lane| lane.row + 2);
         // Generate one extra row for the leading edge of the scrolling view.
         for row in (next..=self.top_row() + 1).step_by(2) {
             let direction = if row % 4 == 1 { 1.0 } else { -1.0 };
@@ -175,14 +176,13 @@ impl ChickenHope {
         self.frontier + HEIGHT - 1 - VIEW_BEHIND
     }
 
-    /// Canvas row in tiles, including the camera movement during a forward hop.
-    pub fn screen_row(&self, row: i32) -> f32 {
-        let scroll = if self.hop.is_some_and(|hop| hop.to.1 > self.frontier) {
+    /// How far the camera has moved toward the next row.
+    pub fn scroll(&self) -> f32 {
+        if self.hop.is_some_and(|hop| hop.to.1 > self.frontier) {
             self.hop_progress()
         } else {
             0.0
-        };
-        (self.top_row() - row) as f32 + scroll
+        }
     }
 
     /// Screen position and the height of the hop as a fraction of its peak.
@@ -192,7 +192,7 @@ impl ChickenHope {
         let (dx, dy) = self.hop.map_or((0, 0), |hop| (hop.to.0 - x, hop.to.1 - y));
         (
             x as f32 + dx as f32 * t,
-            self.screen_row(y) - dy as f32 * t,
+            (self.top_row() - y) as f32 + self.scroll() - dy as f32 * t,
             4.0 * t * (1.0 - t),
         )
     }
@@ -284,7 +284,7 @@ mod tests {
         let game = ChickenHope::seeded(1);
         assert_eq!(
             game.lanes.iter().map(|l| l.row).collect::<Vec<_>>(),
-            [1, 3, 5, 7]
+            [3, 5, 7]
         );
         assert!(game.lanes.iter().all(|l| l.cars.len() == 3));
         assert_eq!(game.lanes[0].direction, -game.lanes[1].direction);
@@ -293,8 +293,6 @@ mod tests {
     #[test]
     fn crossing_adds_road_without_resetting_the_player() {
         let mut game = ChickenHope::seeded(1);
-        // Remove the cars in the first lane to make the crossing deterministic.
-        game.lanes[0].cars.clear();
         let top = game.top_row();
         for _ in 0..2 {
             game.handle_key(KeyCode::Up);

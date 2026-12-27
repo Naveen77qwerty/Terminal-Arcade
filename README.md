@@ -180,7 +180,7 @@ A swarm of drones marches side to side above you, stepping down each time it rea
 - `P`: pause
 - `R`: start over
 
-Hop across an endless stretch of road. New lanes scroll into view as you advance, and traffic keeps moving while you wait on the grassy medians. Each new lane crossed scores a point. You can queue one move while a hop is in progress. Getting hit costs a life and returns you to the furthest median you reached. After the third hit, a fresh run starts automatically and your best score carries over. Chicken Hope fits at 80×24 and scales up on larger terminals.
+Hop across an endless stretch of road. New lanes scroll into view as you advance, and traffic keeps moving while you wait on the grassy medians. The first road lane stays clear of cars. Each new lane crossed scores a point. You can queue one move while a hop is in progress. Getting hit costs a life and returns you to the furthest median you reached. After the third hit, a fresh run starts automatically and your best score carries over. Chicken Hope fits at 80×24 and scales up on larger terminals.
 
 ## Development
 

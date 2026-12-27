@@ -927,20 +927,33 @@ fn chicken_hope(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     cv.rect(1, 0, w - 2, h, tint(GRASS, b));
     let band = (h / 4).max(2);
     for lane in 0..3 {
-        let y = 2 + lane * band;
-        let road_h = (band - 1).min(h - y - 1);
-        if road_h <= 0 {
+        let y = h - 2 - (lane + 1) * band;
+        if y < 0 {
             break;
         }
-        cv.rect(1, y, w - 2, road_h, tint(ROAD, b));
-        let dir = if lane % 2 == 0 { 1 } else { -1 };
+        cv.rect(1, y, w - 2, band - 1, tint(ROAD, b));
+        if lane == 0 {
+            continue;
+        }
+        let dir = if lane % 2 == 0 { 1.0 } else { -1.0 };
         let span = w - 2;
-        let shift = (t / (85 + lane as u64 * 15) % span as u64) as i32 * dir;
+        let period = 85 + lane as u64 * 15;
+        let shift = (t % (period * span as u64)) as f32 / period as f32 * dir;
         let color = tint(CAR_COLORS[lane as usize], b);
+        let road = tint(ROAD, b);
         for j in 0..2 {
-            let start = (j * span / 2 + shift + lane * 3).rem_euclid(span);
-            for dx in 0..3 {
-                cv.set(1 + (start + dx) % span, y, color);
+            let start = (j * span / 2 + lane * 3) as f32 + shift;
+            let left = start.floor() as i32;
+            let mix_edge = start - left as f32;
+            for dx in 0..4 {
+                let weight = match dx {
+                    0 => 1.0 - mix_edge,
+                    3 => mix_edge,
+                    _ => 1.0,
+                };
+                if weight > 0.0 {
+                    cv.set(1 + (left + dx).rem_euclid(span), y, mix(road, color, weight));
+                }
             }
         }
     }

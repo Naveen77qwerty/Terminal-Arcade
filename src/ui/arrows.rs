@@ -102,7 +102,7 @@ pub fn draw_arrow(buf: &mut Buffer, grid: Grid, cells: &[(isize, isize)], style:
         let back = (i > 0).then(|| Dir::between(cell, cells[i - 1]));
         let on = (i + 1 < n).then(|| Dir::between(cell, cells[i + 1]));
         let (x0, y0) = grid.cell(cell);
-        let (cx, cy) = (x0 + grid.cw / 2, y0 + grid.ch / 2);
+        let (cx, cy) = (x0 + grid.cw / 2, y0 + (grid.ch - 1) / 2);
         for d in [back, on].into_iter().flatten() {
             match d {
                 Dir::Left => (x0..cx).for_each(|x| grid.put(buf, x, cy, "━", style)),
@@ -125,8 +125,8 @@ fn head(d: Dir) -> &'static str {
     match d {
         Dir::Up => "▲",
         Dir::Down => "▼",
-        Dir::Left => "◄",
-        Dir::Right => "►",
+        Dir::Left => "◀",
+        Dir::Right => "▶",
     }
 }
 
@@ -218,7 +218,7 @@ pub fn render(frame: &mut Frame, area: Rect, g: &Arrows, since: u64) {
         for (c, arrow) in row.iter().enumerate() {
             if arrow.is_none() {
                 let (x, y) = grid.cell(at((r, c)));
-                grid.put(buf, x + grid.cw / 2, y + grid.ch / 2, "·", fg(FAINT));
+                grid.put(buf, x + grid.cw / 2, y + (grid.ch - 1) / 2, "·", fg(FAINT));
             }
         }
     }
@@ -256,13 +256,13 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let grid = Grid { x: 0, y: 0, cw: 2, ch: 1, clip: area };
         draw_arrow(&mut buf, grid, &[(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 3)], Style::new());
-        assert_eq!(text(&buf), [" ╺━━━┓  ", "     ┃  ", "     ┗━►"]);
+        assert_eq!(text(&buf), [" ╺━━━┓  ", "     ┃  ", "     ┗━▶"]);
         // Big cells keep the line unbroken.
         let area = Rect::new(0, 0, 8, 4);
         let mut buf = Buffer::empty(area);
         let grid = Grid { x: 0, y: 0, cw: 4, ch: 2, clip: area };
         draw_arrow(&mut buf, grid, &[(1, 0), (0, 0), (0, 1)], Style::new());
-        assert_eq!(text(&buf), ["        ", "  ┏━━━► ", "  ┃     ", "  ╹     "]);
+        assert_eq!(text(&buf), ["  ┏━━━▶ ", "  ┃     ", "  ╹     ", "        "]);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Size;
 
 use crate::setup::DEFAULT_PICKS;
-use crate::games::{arrows::Arrows, chess::Chess, chicken_hope::ChickenHope, dune_dash::DuneDash, game_2048::Game2048, maze_chase::MazeChase, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, tic_tac_toe::TicTacToe, word_lock::WordLock};
+use crate::games::{arrows::Arrows, chess::Chess, chicken_hope::ChickenHope, dino_dash::DinoDash, game_2048::Game2048, maze_chase::MazeChase, minesweeper::Minesweeper, pong::Pong, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, tic_tac_toe::TicTacToe, word_lock::WordLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -20,7 +20,7 @@ pub enum Screen {
     Arrows,
     Shikaku,
     MazeChase,
-    DuneDash,
+    DinoDash,
     WordLock,
     Sudoku,
     StarSwarm,
@@ -43,7 +43,7 @@ pub struct App {
     pub arrows: Arrows,
     pub shikaku: Shikaku,
     pub maze_chase: MazeChase,
-    pub dune_dash: DuneDash,
+    pub dino_dash: DinoDash,
     pub word_lock: WordLock,
     pub sudoku: Sudoku,
     pub star_swarm: StarSwarm,
@@ -77,7 +77,7 @@ pub const GAMES: [&str; 16] = [
     "Arrows",
     "Shikaku",
     "Maze Chase",
-    "Dune Dash",
+    "Dino Dash",
     "Word Lock",
     "Sudoku",
     "Star Swarm",
@@ -102,7 +102,7 @@ impl Default for App {
             arrows: Arrows::default(),
             shikaku: Shikaku::default(),
             maze_chase: MazeChase::default(),
-            dune_dash: DuneDash::default(),
+            dino_dash: DinoDash::default(),
             word_lock: WordLock::default(),
             sudoku: Sudoku::default(),
             star_swarm: StarSwarm::default(),
@@ -163,9 +163,9 @@ impl App {
             self.maze_chase.update(dt);
             self.last_drop = Instant::now();
         }
-        if self.screen == Screen::DuneDash {
+        if self.screen == Screen::DinoDash {
             let dt = self.last_drop.elapsed().as_secs_f32().min(0.1);
-            self.dune_dash.update(dt);
+            self.dino_dash.update(dt);
             self.last_drop = Instant::now();
         }
         if self.screen == Screen::StarSwarm {

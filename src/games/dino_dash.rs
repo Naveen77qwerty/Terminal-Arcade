@@ -1,4 +1,4 @@
-//! Dune Dash: an endless runner. A rover races right across night dunes,
+//! Dino Dash: an endless runner. A dino races right across night dunes,
 //! jumping crystal spikes and ducking under hover drones, faster and faster
 //! until it crashes. Distances are in units, a pixel each at the smallest
 //! scale, with the ground at height 0.
@@ -7,21 +7,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crossterm::event::KeyCode;
 
-/// The rover's left edge, from the left of the view.
-pub const ROVER_X: f32 = 8.0;
-pub const ROVER_W: f32 = 10.0;
-/// The rover's height standing, and ducking.
+/// The dino's left edge, from the left of the view.
+pub const DINO_X: f32 = 8.0;
+pub const DINO_W: f32 = 10.0;
+/// The dino's height standing, and ducking.
 pub const STAND: f32 = 7.0;
 pub const DUCK: f32 = 4.2;
-/// How high a jump goes, and how long it keeps the rover off the ground.
+/// How high a jump goes, and how long it keeps the dino off the ground.
 pub const PEAK: f32 = 16.0;
 pub const AIRTIME: f32 = 0.62;
 const JUMP: f32 = 4.0 * PEAK / AIRTIME;
 const GRAVITY: f32 = 8.0 * PEAK / (AIRTIME * AIRTIME);
-/// How fast ↓ pulls the rover down out of a jump.
+/// How fast ↓ pulls the dino down out of a jump.
 const DROP: f32 = 160.0;
-/// Seconds a press of ↓ keeps the rover ducking. Held down, the key repeats
-/// sooner than this, so the rover stays down.
+/// Seconds a press of ↓ keeps the dino ducking. Held down, the key repeats
+/// sooner than this, so the dino stays down.
 const DUCK_HOLD: f32 = 0.65;
 /// Speed in units a second, at the start and at most, and how much it grows
 /// each second.
@@ -56,7 +56,7 @@ pub enum Kind {
     Cluster,
     /// A drone low enough to jump over, too low to duck under.
     LowDrone,
-    /// A drone to duck under, at the height of a standing rover's head.
+    /// A drone to duck under, at the height of a standing dino's head.
     HighDrone,
 }
 
@@ -88,24 +88,24 @@ pub struct Obstacle {
     pub x: f32,
 }
 
-pub struct DuneDash {
-    /// The rover's height off the ground, and how fast it is rising.
+pub struct DinoDash {
+    /// The dino's height off the ground, and how fast it is rising.
     pub y: f32,
     pub vy: f32,
     /// Obstacles ahead, nearest first.
     pub obstacles: Vec<Obstacle>,
     pub speed: f32,
-    /// How far the rover has run.
+    /// How far the dino has run.
     pub distance: f32,
     /// The best score since the app started.
     pub best: u32,
-    /// Whether the run has begun: the rover waits for the first jump.
+    /// Whether the run has begun: the dino waits for the first jump.
     pub started: bool,
     pub paused: bool,
     pub over: bool,
     /// Seconds since the crash.
     pub since_crash: f32,
-    /// Seconds the rover keeps ducking.
+    /// Seconds the dino keeps ducking.
     duck: f32,
     /// How far is still to run before the next obstacle appears.
     until_next: f32,
@@ -114,13 +114,13 @@ pub struct DuneDash {
     seed: u64,
 }
 
-impl Default for DuneDash {
+impl Default for DinoDash {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl DuneDash {
+impl DinoDash {
     pub fn new() -> Self {
         Self::seeded(time_seed())
     }
@@ -165,7 +165,7 @@ impl DuneDash {
         (self.distance / PER_POINT) as u32
     }
 
-    /// Whether the rover is down on the ground, ducking.
+    /// Whether the dino is down on the ground, ducking.
     pub fn ducking(&self) -> bool {
         self.duck > 0.0 && self.y == 0.0
     }
@@ -255,13 +255,13 @@ impl DuneDash {
     }
 
     /// Put a new obstacle at `x`, and return how far on the next one goes:
-    /// past this one, a jump's length at the speed the rover will have by
+    /// past this one, a jump's length at the speed the dino will have by
     /// then, and some room to spare, so there is always time to land and
     /// jump again.
     fn place(&mut self, x: f32) -> f32 {
         let kind = self.pick();
         self.obstacles.push(Obstacle { kind, x });
-        let arriving = (self.speed + ACCEL * (x - ROVER_X) / self.speed).min(MAX_SPEED);
+        let arriving = (self.speed + ACCEL * (x - DINO_X) / self.speed).min(MAX_SPEED);
         let stretch = 1.0 + (self.random() % 90) as f32 / 100.0;
         kind.size().0 + arriving * AIRTIME * stretch + ROOM
     }
@@ -286,23 +286,23 @@ impl DuneDash {
         let (w, h) = o.kind.size();
         let lift = o.kind.lift();
         let top = self.y + if self.ducking() { DUCK } else { STAND };
-        ROVER_X + INSET < o.x + w - INSET
-            && o.x + INSET < ROVER_X + ROVER_W - INSET
+        DINO_X + INSET < o.x + w - INSET
+            && o.x + INSET < DINO_X + DINO_W - INSET
             && self.y + INSET < lift + h - INSET
             && lift + INSET < top - INSET
     }
 
-    /// The key the library card's rover presses next: it ducks under a high
+    /// The key the library card's dino presses next: it ducks under a high
     /// drone as it nears, and jumps anything else when that puts the middle
     /// of the jump over it.
     pub fn autopilot(&self) -> Option<KeyCode> {
-        let next = self.obstacles.iter().find(|o| o.x + o.kind.size().0 > ROVER_X)?;
+        let next = self.obstacles.iter().find(|o| o.x + o.kind.size().0 > DINO_X)?;
         let (w, _) = next.kind.size();
         if next.kind == Kind::HighDrone {
-            let ahead = next.x - (ROVER_X + ROVER_W);
+            let ahead = next.x - (DINO_X + DINO_W);
             return (ahead < self.speed * 0.25).then_some(KeyCode::Down);
         }
-        let centres = next.x + w / 2.0 - (ROVER_X + ROVER_W / 2.0);
+        let centres = next.x + w / 2.0 - (DINO_X + DINO_W / 2.0);
         (self.y == 0.0 && centres <= self.speed * AIRTIME / 2.0).then_some(KeyCode::Up)
     }
 
@@ -323,19 +323,19 @@ mod tests {
     use super::*;
 
     /// A run under way at `speed`, with only `kind` ahead, its near edge
-    /// `gap` units in front of the rover.
-    fn lone(kind: Kind, speed: f32, gap: f32) -> DuneDash {
-        let mut g = DuneDash::seeded(1);
+    /// `gap` units in front of the dino.
+    fn lone(kind: Kind, speed: f32, gap: f32) -> DinoDash {
+        let mut g = DinoDash::seeded(1);
         g.started = true;
         g.speed = speed;
-        g.obstacles = vec![Obstacle { kind, x: ROVER_X + ROVER_W + gap }];
+        g.obstacles = vec![Obstacle { kind, x: DINO_X + DINO_W + gap }];
         g.until_next = f32::INFINITY;
         g
     }
 
-    /// Run until the obstacle has passed or the rover crashes, pressing
-    /// `key` before every tick; whether the rover got past.
-    fn gets_past(g: &mut DuneDash, key: Option<KeyCode>) -> bool {
+    /// Run until the obstacle has passed or the dino crashes, pressing
+    /// `key` before every tick; whether the dino got past.
+    fn gets_past(g: &mut DinoDash, key: Option<KeyCode>) -> bool {
         while !g.over && !g.obstacles.is_empty() {
             if let Some(k) = key {
                 g.handle_key(k);
@@ -346,8 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn the_rover_waits_for_the_first_jump() {
-        let mut g = DuneDash::seeded(3);
+    fn the_dino_waits_for_the_first_jump() {
+        let mut g = DinoDash::seeded(3);
         g.update(1.0);
         assert_eq!((g.distance, g.started), (0.0, false));
         g.handle_key(KeyCode::Down);
@@ -397,7 +397,7 @@ mod tests {
     fn every_crystal_and_low_drone_can_be_jumped_at_any_speed() {
         for kind in [Kind::Shard, Kind::Spire, Kind::Cluster, Kind::LowDrone] {
             for speed in [START_SPEED, 60.0, MAX_SPEED] {
-                assert!(!gets_past(&mut lone(kind, speed, 1.0), None), "{kind:?} hits a rover that stays put");
+                assert!(!gets_past(&mut lone(kind, speed, 1.0), None), "{kind:?} hits a dino that stays put");
                 let cleared = (0..200).map(|i| i as f32 * 0.5).any(|gap| {
                     let mut g = lone(kind, speed, gap);
                     g.handle_key(KeyCode::Up);
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn crashing_ends_the_run_and_keeps_the_best_score() {
-        let mut g = DuneDash::seeded(5);
+        let mut g = DinoDash::seeded(5);
         g.handle_key(KeyCode::Up);
         while !g.over {
             g.update(0.05);
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn pausing_stops_the_world() {
-        let mut g = DuneDash::seeded(2);
+        let mut g = DinoDash::seeded(2);
         g.handle_key(KeyCode::Up);
         g.update(0.2);
         g.handle_key(KeyCode::Char('p'));
@@ -480,19 +480,19 @@ mod tests {
     #[test]
     fn drones_come_only_after_a_while() {
         for seed in 1..20 {
-            let g = DuneDash::seeded(seed);
+            let g = DinoDash::seeded(seed);
             assert!(g.obstacles.iter().all(|o| o.kind.lift() == 0.0));
             assert!(g.obstacles[0].x == FIRST && g.obstacles.windows(2).all(|w| w[0].x < w[1].x));
         }
     }
 
-    /// The library card's rover runs on and on, through every kind of
+    /// The library card's dino runs on and on, through every kind of
     /// obstacle up to full speed, so the gaps leave time to land and jump
     /// again.
     #[test]
     fn the_autopilot_survives_long_runs() {
         for seed in 1..=8 {
-            let mut g = DuneDash::seeded(seed);
+            let mut g = DinoDash::seeded(seed);
             g.started = true;
             let mut kinds = Vec::new();
             for _ in 0..(150.0 / 0.04) as usize {

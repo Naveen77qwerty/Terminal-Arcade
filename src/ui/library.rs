@@ -36,7 +36,7 @@ const META: [Meta; 16] = [
     Meta { tagline: "Slide the winding arrows off; mind what's ahead", players: "1P", color: Color::Rgb(250, 130, 190) },
     Meta { tagline: "Split the grid into boxes, each as big as its number", players: "1P", color: Color::Rgb(120, 200, 230) },
     Meta { tagline: "Clear the maze of pellets before the ghosts catch you", players: "1P", color: Color::Rgb(190, 235, 90) },
-    Meta { tagline: "Race the rover over the dunes: jump crystals, duck drones", players: "1P", color: Color::Rgb(240, 120, 255) },
+    Meta { tagline: "Race a dino across night dunes. Jump crystals, duck drones", players: "1P", color: Color::Rgb(240, 120, 255) },
     Meta { tagline: "Crack the hidden five-letter word in six tries", players: "1P", color: Color::Rgb(70, 210, 170) },
     Meta { tagline: "Fill every row, column and box with 1 to 9", players: "1P", color: Color::Rgb(130, 140, 255) },
     Meta { tagline: "Blast the marching drone swarm before it lands", players: "1P", color: Color::Rgb(255, 85, 110) },

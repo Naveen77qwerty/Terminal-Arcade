@@ -6,7 +6,8 @@ use std::collections::VecDeque;
 use super::{
     arrows::{Grid as ArrowGrid, SLIDE_MS, color as arrow_color, draw_arrow, leaving},
     chess::{DARK, LIGHT, glyph, piece_color},
-    dune_dash::{ABOVE, BELOW, View as DuneView, draw as draw_dunes},
+    chicken_hope::{BEAK, CAR_COLORS, COMB, FEATHERS, GRASS, ROAD},
+    dino_dash::{ABOVE, BELOW, View as DuneView, draw as draw_dunes},
     game_2048::{SLOT, tile_colors},
     maze_chase::{Grid as MazeGrid, draw as draw_maze, grid_size as maze_size},
     minesweeper::{COVER, NUMBER_COLORS},
@@ -21,7 +22,7 @@ use super::{
 use crate::games::{
     arrows::Arrows,
     chess::{Kind, Player},
-    dune_dash::DuneDash,
+    dino_dash::DinoDash,
     maze_chase::{Dir as MazeDir, MazeChase, Settings as MazeSettings},
     sand_tetris::{GRAIN, Grain, SAND_STEP, SandTetris},
     shikaku::Region,
@@ -53,7 +54,7 @@ pub fn draw(game: usize, buf: &mut Buffer, area: Rect, t: u64, b: f32) {
         8 => arrows(buf, area, t, b),
         9 => shikaku(buf, area, t, b),
         10 => maze_chase(buf, area, t, b),
-        11 => dune_dash(buf, area, t, b),
+        11 => dino_dash(buf, area, t, b),
         12 => word_lock(buf, area, t, b),
         13 => sudoku(buf, area, t, b),
         14 => star_swarm(buf, area, t, b),
@@ -754,13 +755,13 @@ fn toward_a_pellet(g: &MazeChase) -> Option<MazeDir> {
     MazeDir::ALL.into_iter().find(|&d| g.next(g.player.at, d) == Some(tile))
 }
 
-/// The rover runs itself over the dunes, jumping the crystals and ducking
+/// The dino runs itself over the dunes, jumping the crystals and ducking
 /// the drones, faster and faster. The world is drawn smaller than in the
 /// game, to fit the card.
-fn dune_dash(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
+fn dino_dash(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     const LOOP: u64 = 20_000;
     const FRAME: u64 = 40;
-    let mut g = DuneDash::seeded(11);
+    let mut g = DinoDash::seeded(11);
     g.started = true;
     for _ in 0..(t % LOOP) / FRAME {
         if let Some(key) = g.autopilot() {
@@ -923,22 +924,34 @@ fn chicken_hope(buf: &mut Buffer, area: Rect, t: u64, b: f32) {
     let mut cv = Canvas::new(area);
     let (w, h) = (cv.w, cv.h);
     if w < 8 || h < 5 { return; }
-    let road_h = (h / 5).max(2);
-    for lane in 0..4 {
-        let y = 1 + lane * road_h;
-        cv.rect(1, y, w - 2, road_h - 1, tint(Color::Rgb(43, 49, 61), b));
+    cv.rect(1, 0, w - 2, h, tint(GRASS, b));
+    let band = (h / 4).max(2);
+    for lane in 0..3 {
+        let y = 2 + lane * band;
+        let road_h = (band - 1).min(h - y - 1);
+        if road_h <= 0 {
+            break;
+        }
+        cv.rect(1, y, w - 2, road_h, tint(ROAD, b));
         let dir = if lane % 2 == 0 { 1 } else { -1 };
-        let shift = (t as i32 / 90 * dir).rem_euclid((w - 3).max(1));
-        for j in 0..3 {
-            let x = 2 + (j * (w - 4) / 3 + shift).rem_euclid(w - 4);
-            cv.rect(x, y + 1, 3.min(w - x), 1, tint([Color::Rgb(255, 110, 115), Color::Rgb(90, 190, 255), Color::Rgb(255, 180, 80), Color::Rgb(180, 130, 255)][lane as usize], b));
+        let span = w - 2;
+        let shift = (t / (85 + lane as u64 * 15) % span as u64) as i32 * dir;
+        let color = tint(CAR_COLORS[lane as usize], b);
+        for j in 0..2 {
+            let start = (j * span / 2 + shift + lane * 3).rem_euclid(span);
+            for dx in 0..3 {
+                cv.set(1 + (start + dx) % span, y, color);
+            }
         }
     }
-    let step = ((t / 300) % 8) as i32;
-    let x = w / 2 + if step % 2 == 0 { -1 } else { 1 };
-    let y = h - 2 - step * (h.saturating_sub(5)) / 8;
-    cv.rect(x, y, 2, 1, tint(Color::Rgb(255, 245, 190), b));
-    cv.set(x + 1, y - 1, tint(Color::Rgb(235, 83, 81), b));
+    let t = t % 3000;
+    let travel = (t as f32 / 2400.0).min(1.0);
+    let lift = if travel < 1.0 { ((t % 400) as f32 / 400.0 * std::f32::consts::PI).sin() } else { 0.0 };
+    let y = h - 2 - ((h - 4) as f32 * travel + lift).round() as i32;
+    let x = w / 2;
+    cv.rect(x - 1, y, 3, 1, tint(FEATHERS, b));
+    cv.set(x + 1, y - 1, tint(COMB, b));
+    cv.set(x + 2, y, tint(BEAK, b));
     cv.draw(buf, area);
 }
 

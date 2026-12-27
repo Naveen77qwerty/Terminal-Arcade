@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::app::{App, GAMES, Screen};
-use crate::games::{arrows::Arrows, chicken_hope::ChickenHope, dune_dash::DuneDash, maze_chase::MazeChase, minesweeper::Minesweeper, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, word_lock::WordLock};
+use crate::games::{arrows::Arrows, dino_dash::DinoDash, maze_chase::MazeChase, minesweeper::Minesweeper, sand_tetris::SandTetris, shikaku::Shikaku, snake::Snake, star_swarm::StarSwarm, sudoku::Sudoku, tetris::Tetris, word_lock::WordLock};
 use crate::setup;
 use crossterm::event::KeyCode;
 
@@ -91,10 +91,10 @@ pub fn handle_key(app: &mut App, key: KeyCode) {
             KeyCode::Char('q' | 'Q') => app.running = false,
             other => app.maze_chase.handle_key(other),
         },
-        Screen::DuneDash => match key {
+        Screen::DinoDash => match key {
             KeyCode::Esc => app.screen = Screen::Library,
             KeyCode::Char('q' | 'Q') => app.running = false,
-            other => app.dune_dash.handle_key(other),
+            other => app.dino_dash.handle_key(other),
         },
         // Every letter types, so q does not quit here.
         Screen::WordLock => match key {
@@ -277,10 +277,10 @@ fn start(app: &mut App) {
         }
         11 => {
             // The best score lasts as long as the app.
-            let best = app.dune_dash.best;
-            app.dune_dash = DuneDash::new();
-            app.dune_dash.best = best;
-            app.screen = Screen::DuneDash;
+            let best = app.dino_dash.best;
+            app.dino_dash = DinoDash::new();
+            app.dino_dash.best = best;
+            app.screen = Screen::DinoDash;
         }
         12 => {
             app.word_lock = WordLock::new();
@@ -297,9 +297,7 @@ fn start(app: &mut App) {
             app.screen = Screen::StarSwarm;
         }
         15 => {
-            let best = app.chicken_hope.best;
-            app.chicken_hope = ChickenHope::new();
-            app.chicken_hope.best = best;
+            app.chicken_hope.reset();
             app.screen = Screen::ChickenHope;
         }
         _ => app.message = Some(format!("{} is coming soon", GAMES[app.selected])),
@@ -522,13 +520,13 @@ mod tests {
     }
 
     #[test]
-    fn dune_dash_starts_at_once_and_keeps_the_best_score() {
+    fn dino_dash_starts_at_once_and_keeps_the_best_score() {
         let mut app = App { screen: Screen::Library, selected: 11, ..App::default() };
-        app.dune_dash.best = 321;
+        app.dino_dash.best = 321;
         press(&mut app, &[KeyCode::Enter]);
-        assert_eq!((app.screen, app.dune_dash.started, app.dune_dash.best), (Screen::DuneDash, false, 321));
+        assert_eq!((app.screen, app.dino_dash.started, app.dino_dash.best), (Screen::DinoDash, false, 321));
         press(&mut app, &[KeyCode::Char(' ')]);
-        assert!(app.dune_dash.started, "keys reach the game");
+        assert!(app.dino_dash.started, "keys reach the game");
         press(&mut app, &[KeyCode::Esc]);
         assert_eq!(app.screen, Screen::Library);
     }
